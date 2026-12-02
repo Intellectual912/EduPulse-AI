@@ -114,6 +114,9 @@ class CNDiagnosticService:
         report = []
 
         for concept_id, concept in self.concepts.items():
+            if concept["module"] != getattr(self, "session_module", concept["module"]):
+                continue
+
             mastery = self.tracker.get_mastery(concept_id)
 
             report.append({
@@ -140,6 +143,9 @@ class CNDiagnosticService:
         report = []
 
         for concept_id, concept in self.concepts.items():
+            if concept["module"] != getattr(self, "session_module", concept["module"]):
+                continue
+
             prerequisite_results = []
 
             for prerequisite_id in concept["prerequisite_concept_ids"]:

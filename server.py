@@ -844,6 +844,7 @@ def start_cn_diagnostic_session(payload: CNSessionInput):
     from src.cn_diagnostic_service import CNDiagnosticService
 
     service = CNDiagnosticService()
+    service.session_module = payload.module
     questions = service.get_questions(module=payload.module)
 
     if not questions:
@@ -969,4 +970,6 @@ if os.path.exists(WEB_DIR):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("server:app", host="127.0.0.1", port=8080, reload=True)
+
+    port = int(os.environ.get("PORT", "8080"))
+    uvicorn.run("server:app", host="0.0.0.0", port=port, reload=False)
