@@ -41,11 +41,33 @@ document.addEventListener('DOMContentLoaded', () => {
    Navigation & Tabs
    ========================================================================== */
 function initNavigation() {
+  const menuToggle = document.getElementById('nav-toggle');
+  const closeMenu = () => menuToggle?.setAttribute('aria-expanded', 'false');
+
+  menuToggle?.addEventListener('click', () => {
+    const expanded = menuToggle.getAttribute('aria-expanded') === 'true';
+    menuToggle.setAttribute('aria-expanded', String(!expanded));
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menuToggle?.getAttribute('aria-expanded') === 'true') {
+      closeMenu();
+      menuToggle.focus();
+    }
+  });
+
   const tabs = document.querySelectorAll('.nav-tab');
   tabs.forEach(tab => {
     tab.addEventListener('click', () => {
       const targetTab = tab.getAttribute('data-tab');
+      const menuWasOpen = menuToggle?.getAttribute('aria-expanded') === 'true';
       switchTab(targetTab);
+      closeMenu();
+      if (menuWasOpen) {
+        const panel = document.getElementById(`panel-${targetTab}`);
+        panel?.setAttribute('tabindex', '-1');
+        panel?.focus();
+      }
     });
   });
 
@@ -57,6 +79,7 @@ function initNavigation() {
         const query = globalSearch.value.trim();
         if (query) {
           switchTab('students');
+          closeMenu();
           const studentFilterInput = document.getElementById('filter-search-id');
           if (studentFilterInput) {
             studentFilterInput.value = query;
@@ -72,10 +95,14 @@ function initNavigation() {
 
 function switchTab(tabId) {
   state.activeTab = tabId;
+  document.getElementById('main-content-view')?.classList.toggle('textbook-view', tabId === 'textbook');
 
   // Update tabs active state
   document.querySelectorAll('.nav-tab').forEach(t => {
-    t.classList.toggle('active', t.getAttribute('data-tab') === tabId);
+    const active = t.getAttribute('data-tab') === tabId;
+    t.classList.toggle('active', active);
+    if (active) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
   });
 
   // Update panels
@@ -1170,108 +1197,194 @@ function renderStudentDetail(data) {
 /* ==========================================================================
    Tab 7: Textbook AI Assistant
    ========================================================================== */
+function renderTextbookAnswer(element, answer) {
+  if (typeof window.marked?.parse === 'function' &&
+      typeof window.DOMPurify?.sanitize === 'function' && window.DOMPurify.isSupported !== false) {
+    try {
+      const html = window.marked.parse(answer, { gfm: true, breaks: false, async: false });
+      const fragment = window.DOMPurify.sanitize(html, {
+        RETURN_DOM_FRAGMENT: true,
+        ALLOWED_TAGS: [
+          'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i',
+          'table', 'thead', 'tbody', 'tr', 'th', 'td', 'blockquote', 'code', 'pre', 'a', 'del', 'hr', 'br',
+        ],
+        ALLOWED_ATTR: ['href', 'title', 'start', 'align', 'colspan', 'rowspan', 'class'],
+        ALLOW_DATA_ATTR: false,
+      });
+      if (fragment?.nodeType === 11) {
+        fragment.querySelectorAll('table').forEach(table => {
+          const scroller = document.createElement('div');
+          scroller.className = 'rag-table-scroll';
+          scroller.tabIndex = 0;
+          scroller.setAttribute('role', 'region');
+          scroller.setAttribute('aria-label', 'Scrollable answer table');
+          table.before(scroller);
+          scroller.append(table);
+        });
+        fragment.querySelectorAll('pre').forEach(block => { block.tabIndex = 0; });
+        element.replaceChildren(fragment);
+        element.dataset.format = 'markdown';
+        return;
+      }
+    } catch {
+      // Keep the answer available as text if the Markdown pipeline fails.
+    }
+  }
+  element.textContent = answer;
+  element.dataset.format = 'plain';
+}
+
+function renderTextbookReferences(list, sources) {
+  list.replaceChildren();
+  const seen = new Set();
+  for (const reference of Array.isArray(sources) ? sources : []) {
+    const filename = typeof reference?.source === 'string' ? reference.source.trim() : '';
+    const pageNumber = Number(reference?.page);
+    const page = Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber : null;
+    const key = JSON.stringify([filename, page]);
+    if (!filename || seen.has(key)) continue;
+    seen.add(key);
+
+    const item = document.createElement('li');
+    item.className = 'rag-source-item';
+
+    const name = document.createElement('span');
+    name.className = 'rag-source-name';
+    name.textContent = filename;
+
+    const pageLabel = document.createElement('span');
+    pageLabel.className = 'rag-source-page';
+    pageLabel.textContent = page === null ? 'PDF page unavailable' : 'PDF page ' + page;
+
+    item.append(name, pageLabel);
+    list.append(item);
+  }
+  return seen.size;
+}
+
 function initTextbookAI() {
+  const form = document.getElementById('rag-form');
+  if (!form) return;
+
   const askButton = document.getElementById('rag-ask-btn');
   const questionInput = document.getElementById('rag-question');
+  const questionError = document.getElementById('rag-question-error');
   const subjectSelect = document.getElementById('rag-subject');
-  const statusElement = document.getElementById('rag-status');
-  const answerContainer = document.getElementById('rag-answer-container');
+  const status = document.getElementById('rag-status');
+  const submitted = document.getElementById('rag-submitted');
+  const submittedQuestion = document.getElementById('rag-submitted-question');
+  const submittedSubject = document.getElementById('rag-submitted-subject');
   const answerElement = document.getElementById('rag-answer');
-  const sourcesElement = document.getElementById('rag-sources');
+  const references = document.getElementById('rag-references');
+  const sources = document.getElementById('rag-sources');
+  const copyButton = document.getElementById('rag-copy-btn');
+  const copyStatus = document.getElementById('rag-copy-status');
+  let currentAnswer = '';
 
-  if (!askButton || !questionInput || !subjectSelect) {
-    console.error('Textbook AI elements not found.');
-    return;
-  }
+  const updateStatus = (state, message) => {
+    status.dataset.state = state;
+    status.textContent = message;
+  };
 
-  askButton.addEventListener('click', async () => {
+  questionInput.addEventListener('input', () => {
+    questionError.hidden = true;
+    questionInput.removeAttribute('aria-invalid');
+  });
+
+  questionInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (!askButton.disabled) form.requestSubmit();
+    }
+  });
+
+  copyButton.addEventListener('click', async () => {
+    if (!currentAnswer) return;
+    const answerToCopy = currentAnswer;
+    let message;
+    try {
+      await navigator.clipboard.writeText(answerToCopy);
+      message = 'Answer copied.';
+    } catch {
+      message = 'Select the answer text to copy it.';
+    }
+    if (answerToCopy === currentAnswer) {
+      copyStatus.hidden = false;
+      copyStatus.textContent = message;
+    }
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (askButton.disabled) return;
+
     const question = questionInput.value.trim();
     const subject = subjectSelect.value;
-
     if (!question) {
-      statusElement.textContent = 'Please enter a question.';
-      answerContainer.hidden = true;
+      questionError.hidden = false;
+      questionInput.setAttribute('aria-invalid', 'true');
+      questionInput.focus();
       return;
     }
 
+    currentAnswer = '';
     askButton.disabled = true;
-    askButton.textContent = 'Generating Answer...';
-    statusElement.textContent = 'Searching your textbook and generating an answer...';
-    answerContainer.hidden = true;
+    askButton.textContent = 'Finding an answer?';
+    answerElement.hidden = true;
+    answerElement.replaceChildren();
+    references.hidden = true;
+    sources.replaceChildren();
+    copyButton.hidden = true;
+    copyStatus.hidden = true;
+    copyStatus.textContent = '';
+    submittedSubject.textContent = subject;
+    submittedQuestion.textContent = question;
+    submitted.hidden = false;
+    updateStatus('loading', 'Searching the textbook and preparing your answer?');
+
+    if (window.matchMedia?.('(max-width: 760px)')?.matches) {
+      status.closest('.rag-reader')?.scrollIntoView({ block: 'start' });
+    }
 
     try {
-      const response = await fetch(`${API_BASE}/api/rag/ask`, {
+      const response = await fetch(API_BASE + '/api/rag/ask', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          question: question,
-          subject: subject,
-          top_k: 5
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, subject, top_k: 5 }),
       });
 
-const responseText = await response.text();
-let data = {};
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const detail = typeof data?.detail === 'string' ? data.detail : 'Textbook AI could not complete the request.';
+        throw new Error(detail);
+      }
+      if (typeof data?.answer !== 'string' || !data.answer.trim()) {
+        throw new Error('No answer was returned. Please try again.');
+      }
 
-try {
-  data = responseText ? JSON.parse(responseText) : {};
-} catch {
-  throw new Error(
-    `Server returned HTTP ${response.status}. ${responseText.slice(0, 200)}`
-  );
-}
+      currentAnswer = data.answer.trim();
+      renderTextbookAnswer(answerElement, currentAnswer);
+      answerElement.hidden = false;
+      copyButton.hidden = false;
+      references.hidden = renderTextbookReferences(sources, data.sources) === 0;
 
-if (!response.ok) {
-  throw new Error(data.detail || 'Failed to generate an answer.');
-}
-
-      const markdownAnswer = data.answer || 'No answer received.';
-      const renderedAnswer = marked.parse(markdownAnswer, { gfm: true, breaks: false });
-      answerElement.innerHTML = DOMPurify.sanitize(renderedAnswer);
-      answerElement.style.whiteSpace = 'normal';
-
-      answerContainer.hidden = false;
-
-      sourcesElement.replaceChildren();
-
-      const uniqueSources = new Map();
-
-      (data.sources || []).forEach(source => {
-        const name = String(source.source || 'Textbook');
-        const page = source.page ?? null;
-        const key = `${name}::${page}`;
-
-        if (!uniqueSources.has(key)) {
-          uniqueSources.set(key, { name, page });
-        }
-      });
-
-      uniqueSources.forEach(source => {
-        const item = document.createElement('div');
-        item.className = 'rag-source-item';
-
-        const name = document.createElement('span');
-        name.className = 'rag-source-name';
-        name.textContent = source.name;
-
-        const page = document.createElement('span');
-        page.className = 'rag-source-page';
-        page.textContent = source.page !== null
-          ? `PDF page ${source.page}`
-          : 'Page unavailable';
-
-        item.append(name, page);
-        sourcesElement.appendChild(item);
-      });
-      statusElement.textContent = data.fallback
-      ? 'AI providers unavailable. Showing retrieved textbook passages instead.'
-      : `Answer generated successfully using ${data.provider || 'AI'}.`;
-
+      const legacyMode = data.fallback
+        ? (data.provider === 'OpenRouter (Backup)' ? 'backup' : 'retrieval_only')
+        : 'primary';
+      switch (data.generation_mode ?? legacyMode) {
+        case 'backup':
+          updateStatus('backup', 'Generated with OpenRouter, the backup provider.');
+          break;
+        case 'retrieval_only':
+          updateStatus('retrieval_only', 'Answer generation is unavailable. Showing retrieved passages.');
+          break;
+        default:
+          updateStatus('primary', 'Generated with ' + (data.provider || 'Textbook AI') + '.');
+      }
     } catch (error) {
-      console.error('Textbook AI error:', error);
-      statusElement.textContent = `Error: ${error.message}`;
+      updateStatus('error', error instanceof TypeError
+        ? 'Could not reach Textbook AI. Please try again.'
+        : error.message);
     } finally {
       askButton.disabled = false;
       askButton.textContent = 'Ask Textbook AI';

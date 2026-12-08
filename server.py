@@ -962,18 +962,13 @@ def rag_ask(payload: RAGQuestionInput):
         if getattr(exc, "code", None) == 503:
             raise HTTPException(
                 status_code=503,
-                detail="Gemini is temporarily busy. Please try again shortly."
+                detail="Textbook AI is temporarily unavailable. Please try again shortly."
             )
 
         raise HTTPException(
             status_code=500,
-            detail=f"Textbook AI request failed: {str(exc)}"
-        )
-
-        raise HTTPException(
-            status_code=500,
-            detail=f"Textbook AI request failed: {str(exc)}"
-        )
+            detail="Textbook AI could not complete the request."
+        ) from exc
 if os.path.exists(WEB_DIR):
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
 

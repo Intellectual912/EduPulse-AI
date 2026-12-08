@@ -31,8 +31,9 @@
         </div>
       </div>
 
-      <nav class="nav-links" id="main-nav-tabs" aria-label="Main Navigation">
-        <button class="nav-tab active" id="tab-btn-overview" data-tab="overview">
+      <button type="button" class="nav-toggle" id="nav-toggle" aria-controls="main-nav-tabs" aria-expanded="false">Sections</button>
+      <nav class="nav-links" id="main-nav-tabs" aria-label="Application sections">
+        <button class="nav-tab active" id="tab-btn-overview" data-tab="overview" aria-current="page">
           <span class="tab-icon">&#128200;</span> Overview
         </button>
         <button class="nav-tab" id="tab-btn-students" data-tab="students">
@@ -61,54 +62,10 @@
       <div class="nav-right">
         <div class="nav-search-wrapper">
           <span class="search-icon">&#128269;</span>
-          <input type="text" id="global-student-search" placeholder="Quick find student ID..." autocomplete="off">
+          <input type="text" id="global-student-search" aria-label="Find student by ID" placeholder="Student ID" autocomplete="off">
         </div>
       </div>
     </header>
-          <!-- TAB 7: TEXTBOOK AI ASSISTANT -->
-      <section class="tab-panel" id="panel-textbook">
-        <div class="section-header">
-          <div>
-            <h2>Textbook AI Assistant</h2>
-            <p>Ask questions and get answers grounded in your VTU syllabus and textbooks.</p>
-          </div>
-        </div>
-
-        <div class="glass-card section-card">
-          <div class="form-group">
-            <label for="rag-subject">Select Subject</label>
-            <select id="rag-subject">
-              <option value="Computer Networks">Computer Networks</option>
-              <option value="Theory of Computation">Theory of Computation</option>
-              <option value="Information Retrieval">Information Retrieval</option>
-              <option value="AIML Scheme and Syllabus">AIML Scheme and Syllabus</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="rag-question">Your Question</label>
-            <textarea
-              id="rag-question"
-              rows="4"
-              placeholder="Ask a question from your selected textbook..."
-            ></textarea>
-          </div>
-
-          <button class="primary-btn" id="rag-ask-btn" type="button">
-            Ask Textbook AI
-          </button>
-
-          <div id="rag-status" class="rag-status"></div>
-
-          <div id="rag-answer-container" hidden>
-            <h3>AI Answer</h3>
-            <div id="rag-answer"></div>
-
-            <h3>Textbook References</h3>
-            <div id="rag-sources"></div>
-          </div>
-        </div>
-      </section>
     <!-- Main Content Area -->
     <main class="main-content" id="main-content-view">
       
@@ -687,6 +644,59 @@
             <div class="figure-item">
               <img src="/figures/07_features_by_outcome.png" alt="Features Stratified by Outcome" loading="lazy">
               <div class="figure-caption">Figure 07: Key Predictor Variations Across Passing vs Failing Cohorts</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: TEXTBOOK AI -->
+      <section class="tab-panel" id="panel-textbook" aria-labelledby="rag-title">
+        <div class="rag-workspace">
+          <header class="rag-header">
+            <h2 id="rag-title">Textbook AI</h2>
+            <p>Ask a question about your VTU coursework and explore the textbook passages behind the answer.</p>
+          </header>
+
+          <div class="rag-layout">
+            <form id="rag-form" class="rag-card rag-composer" aria-labelledby="rag-form-title" novalidate>
+              <h3 id="rag-form-title">Ask a question</h3>
+              <label for="rag-subject">Subject</label>
+              <select id="rag-subject" name="subject">
+                <option value="Computer Networks">Computer Networks</option>
+                <option value="Theory of Computation">Theory of Computation</option>
+                <option value="Information Retrieval">Information Retrieval</option>
+                <option value="AIML Scheme and Syllabus">AIML Scheme and Syllabus</option>
+              </select>
+              <label for="rag-question">Question</label>
+              <textarea id="rag-question" name="question" rows="5" required
+                aria-describedby="rag-question-error"
+                placeholder="E.g. How does TCP congestion control work?"></textarea>
+              <p id="rag-question-error" class="rag-form-error" role="alert" hidden>Enter a question to continue.</p>
+              <button id="rag-ask-btn" class="rag-submit" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">Ask Textbook AI</button>
+            </form>
+
+            <div class="rag-reading-column">
+              <section class="rag-card rag-reader" aria-labelledby="rag-answer-title">
+                <header class="rag-reader-header">
+                  <h3 id="rag-answer-title">Answer</h3>
+                  <button id="rag-copy-btn" class="rag-copy" type="button" hidden>Copy answer</button>
+                </header>
+                <p id="rag-copy-status" class="rag-copy-status" role="status" hidden></p>
+                <div id="rag-submitted" class="rag-submitted" hidden>
+                  <p id="rag-submitted-subject"></p>
+                  <p id="rag-submitted-question"></p>
+                </div>
+                <p id="rag-status" role="status" aria-live="polite" data-state="empty">
+                  Your answer will appear here after you ask a question.
+                </p>
+                <article id="rag-answer" aria-labelledby="rag-answer-title" hidden></article>
+              </section>
+
+              <section id="rag-references" class="rag-card rag-references" aria-labelledby="rag-references-title" hidden>
+                <h3 id="rag-references-title">Textbook references</h3>
+                <p>PDF pages retrieved for this question.</p>
+                <ul id="rag-sources"></ul>
+              </section>
             </div>
           </div>
         </div>

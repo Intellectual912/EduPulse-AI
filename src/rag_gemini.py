@@ -1,16 +1,16 @@
 
 import os
 import json
+import logging
 import re
 import math
-import time
+import urllib.request
 from pathlib import Path
 from functools import lru_cache
 from collections import Counter
 
 import numpy as np
 from dotenv import load_dotenv
-from google import genai
 from groq import Groq
 from sentence_transformers import SentenceTransformer
 
@@ -20,6 +20,30 @@ CHUNKS_PATH = BASE_DIR / "data" / "processed" / "rag_chunks.jsonl"
 EMBEDDINGS_PATH = BASE_DIR / "data" / "processed" / "rag_embeddings.npy"
 
 RRF_K = 60
+logger = logging.getLogger(__name__)
+
+# These exact UTF-8 bytes decoded as Latin-1 occur in saved answer samples.
+PUNCTUATION_REPAIRS = (
+    ("\u00e2\u0080\u0091", "\u2011"),
+    ("\u00e2\u0080\u0093", "\u2013"),
+    ("\u00e2\u0080\u0094", "\u2014"),
+    ("\u00e2\u0080\u0099", "\u2019"),
+    ("\u00e2\u0080\u009c", "\u201c"),
+    ("\u00e2\u0080\u009d", "\u201d"),
+    ("\u00e2\u0080\u00af", "\u202f"),
+)
+
+
+def require_answer_text(content):
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Provider response did not contain answer text.")
+    return content.strip()
+
+
+def repair_answer_punctuation(answer):
+    for malformed, punctuation in PUNCTUATION_REPAIRS:
+        answer = answer.replace(malformed, punctuation)
+    return answer
 
 
 def tokenize(text):
@@ -370,9 +394,16 @@ STUDENT QUESTION:
 
 Write the answer directly. Do not describe these instructions.
 """
+    messages = [
+        {
+            "role": "system",
+            "content": "You are EduPulse AI, an academic learning assistant. Answer using only the supplied textbook passages. Do not invent unsupported facts. Use clear Markdown formatting with headings, paragraphs, lists and tables where appropriate. Cite relevant sources using [Source: filename, PDF page: number].",
+        },
+        {"role": "user", "content": prompt},
+    ]
     answer = None
     provider = "Groq"
-    used_fallback = False
+    generation_mode = "primary"
 
     # Primary provider: Groq
     try:
@@ -385,33 +416,15 @@ Write the answer directly. Do not describe these instructions.
 
         groq_response = groq_client.chat.completions.create(
             model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are EduPulse AI, an academic learning assistant. Answer using only the supplied textbook passages. Do not invent unsupported facts. Use clear Markdown formatting with headings, paragraphs, lists and tables where appropriate. Cite relevant sources using [Source: filename, PDF page: number]."
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ]
+            messages=messages,
         )
-
-        answer = groq_response.choices[0].message.content
-
-        if not answer or not answer.strip():
-            raise RuntimeError("Groq returned an empty response.")
-
-        answer = answer.strip()
-        print("Groq primary generation successful.")
+        answer = require_answer_text(groq_response.choices[0].message.content)
 
     except Exception as exc:
-        print(f"Groq primary generation failed: {exc}")
+        logger.warning("Groq generation unavailable (%s)", type(exc).__name__)
 
     # Secondary provider: OpenRouter
-    if not answer:
-        print("Trying OpenRouter secondary model...")
-
+    if answer is None:
         try:
             openrouter_api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
 
@@ -420,16 +433,7 @@ Write the answer directly. Do not describe these instructions.
 
             request_data = json.dumps({
                 "model": os.getenv("OPENROUTER_MODEL", "openrouter/free"),
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "You are EduPulse AI, an academic learning assistant. Answer using only the supplied textbook passages. Do not invent unsupported facts. Use clear Markdown formatting with headings, paragraphs, lists and tables where appropriate. Cite relevant sources using [Source: filename, PDF page: number]."
-                    },
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ],
+                "messages": messages,
                 "max_tokens": 2000
             }).encode("utf-8")
 
@@ -446,45 +450,27 @@ Write the answer directly. Do not describe these instructions.
             with urllib.request.urlopen(request, timeout=60) as response:
                 result = json.loads(response.read().decode("utf-8"))
 
-            answer = result["choices"][0]["message"].get("content")
-
-            if not answer or not answer.strip():
-                raise RuntimeError("OpenRouter returned an empty response.")
-
-            answer = answer.strip()
+            answer = require_answer_text(result["choices"][0]["message"].get("content"))
             provider = "OpenRouter (Backup)"
-            used_fallback = True
-            print("OpenRouter secondary generation successful.")
+            generation_mode = "backup"
 
         except Exception as exc:
-            print(f"OpenRouter generation failed: {exc}")
+            logger.warning("OpenRouter generation unavailable (%s)", type(exc).__name__)
 
     # Last resort: return retrieved textbook passages.
-    if not answer:
-        used_fallback = True
+    if answer is None:
+        generation_mode = "retrieval_only"
         provider = "Textbook Retrieval Only"
-
         answer = (
             "AI answer generation is temporarily unavailable. "
-            "However, EduPulse AI successfully retrieved these "
-            "relevant textbook passages:\\n\\n"
+            "The retrieved textbook passages are below.\n\n"
             + context
         )
 
-    answer = answer.strip()
-    print("UNICODE BEFORE:", repr(answer[answer.find("PDF page"):answer.find("PDF page")+35]))
-    print("NARROW SPACE MATCHES:", answer.count('\u00e2\u0080\u00af'))
-
-    answer = answer.replace('\u00e2\u0080\u00af', '\u202f')
-    answer = answer.replace('\u00e2\u0080\u0091', '\u2011')
-    answer = answer.replace('\u00e2\u0080\u0093', '\u2013')
-
-    print("UNICODE AFTER:", repr(answer[answer.find("PDF page"):answer.find("PDF page")+35]))
-    print("REMAINING MATCHES:", answer.count('\u00e2\u0080\u00af'))
-
     return {
-        "answer": answer,
+        "answer": repair_answer_punctuation(answer.strip()),
         "sources": sources,
-        "fallback": used_fallback,
-        "provider": provider
+        "fallback": generation_mode != "primary",
+        "provider": provider,
+        "generation_mode": generation_mode,
     }
