@@ -10,8 +10,10 @@ const answer = '## Congestion control\n\nTCP adjusts its window — cwnd ≤ cap
 const fixture = { answer, sources: [{ source: 'Networking Notes.pdf', page: 42 }] };
 const respond = data => ({ ok: true, json: async () => data });
 
-function element() {
+function element(tag) {
+  const classes = new Set();
   return {
+    tag,
     hidden: false,
     disabled: false,
     children: [],
@@ -19,10 +21,18 @@ function element() {
     attributes: {},
     listeners: {},
     addEventListener(name, callback) { this.listeners[name] = callback; },
+    dispatchEvent(event) { return this.listeners[event.type]?.(event); },
+    classList: {
+      toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
+      contains(name) { return classes.has(name); },
+    },
+    getAttribute(name) { return this.attributes[name]; },
     setAttribute(name, value) { this.attributes[name] = value; },
     removeAttribute(name) { delete this.attributes[name]; },
     focus() { this.focused = true; },
+    setSelectionRange(start, end) { this.selection = [start, end]; },
     append(...children) { this.children.push(...children); },
+    appendChild(child) { this.append(child); },
     replaceChildren(...children) { this.children = children; },
     set innerHTML(_) { assert.fail('Textbook AI must append a sanitized fragment or render text'); },
     set textContent(text) { this.text = text; this.children = []; },
@@ -30,7 +40,7 @@ function element() {
   };
 }
 
-function setup({ load = () => respond(fixture), marked, DOMPurify, copy } = {}) {
+function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnostic = false } = {}) {
   const elements = new Map();
   const requests = [];
   const get = id => {
@@ -39,16 +49,30 @@ function setup({ load = () => respond(fixture), marked, DOMPurify, copy } = {}) 
   };
   const sandbox = vm.createContext({
     window: { location: { origin: 'http://localhost' }, marked, DOMPurify },
-    document: { getElementById: get, createElement: element, addEventListener() {} },
+    document: {
+      getElementById: get, createElement: element, addEventListener() {},
+      querySelectorAll(selector) {
+        if (selector === '.nav-tab') return [get('tab-btn-textbook')];
+        if (selector === '.tab-panel') return [get('panel-textbook'), get('panel-knowledge-tracing')];
+        return [];
+      },
+    },
+    Event,
+    AbortController,
     navigator: { clipboard: { writeText: copy } },
     fetch(url, options) {
       requests.push({ url, options });
-      return load();
+      return load(url, options);
     },
   });
   get('rag-question').value = question;
   get('rag-subject').value = 'Computer Networks';
+  get('tab-btn-textbook').setAttribute('data-tab', 'textbook');
+  get('panel-textbook').id = 'panel-textbook';
+  get('panel-knowledge-tracing').id = 'panel-knowledge-tracing';
+  get('cn-module-select').options = [{ value: '1' }, { value: '2' }];
   vm.runInContext(app + '\ninitTextbookAI();', sandbox);
+  if (diagnostic) vm.runInContext('initKnowledgeTracing();', sandbox);
   const event = { preventDefault() {} };
   return { get, requests, submit: () => get('rag-form').listeners.submit(event) };
 }
@@ -165,4 +189,112 @@ test('reports invalid input and loading, copies a successful answer, and clears 
   assert.equal(get('rag-answer').hidden, true);
   assert.equal(get('rag-references').hidden, true);
   assert.equal(get('rag-ask-btn').disabled, false);
+});
+
+const practicePrompt = 'Give me a self-check about TCP Congestion Control using a new example.';
+const coachingReport = {
+  mastery_report: [],
+  prerequisite_report: [],
+  coaching_recommendations: [{
+    kind: 'study', concept_name: 'TCP Congestion Control', module: 4,
+    reason: 'Two attempts below the threshold.', prompt: practicePrompt,
+  }, {
+    kind: 'assessment', concept_name: 'TCP/IP Protocol Suite', module: 1,
+    reason: 'No attempts in this session.', action: 'Assess in a Module 1 diagnostic.',
+  }],
+};
+
+function setupCoaching(loadReport) {
+  let sessions = 0;
+  return setup({
+    diagnostic: true,
+    load(url) {
+      const pathname = new URL(url).pathname;
+      if (pathname === '/api/cn-knowledge-tracing/modules') {
+        return respond({ modules: [{ module: 1, question_count: 1 }, { module: 2, question_count: 1 }] });
+      }
+      if (pathname === '/api/cn-knowledge-tracing/sessions') {
+        return respond({
+          session_id: 'session-' + ++sessions,
+          questions: [{ question_id: 'example', question: 'A practice question', options: { A: 'Option' } }],
+        });
+      }
+      if (pathname.endsWith('/mastery')) return loadReport?.() ?? respond(coachingReport);
+      if (pathname === '/api/rag/ask') return respond(fixture);
+      assert.fail('Unexpected request ' + pathname);
+    },
+  });
+}
+
+test('coaching opens an editable Computer Networks prompt with no RAG request until submission', async () => {
+  const { get, requests, submit } = setupCoaching();
+  await new Promise(setImmediate);
+  get('rag-subject').value = 'Information Retrieval';
+  await get('cn-start-btn').listeners.click();
+  await get('cn-view-progress').listeners.click();
+  const [study, assessment] = get('cn-coaching-list').children;
+  assert.equal(study.children[2].textContent, 'Study with Textbook AI');
+  assert.equal(assessment.children[2].tag, 'p');
+  assert.equal(assessment.children[2].textContent, 'Assess in a Module 1 diagnostic.');
+
+  study.children[2].listeners.click();
+  assert.equal(get('panel-textbook').classList.contains('active'), true);
+  assert.equal(get('tab-btn-textbook').getAttribute('aria-current'), 'page');
+  assert.equal(get('rag-subject').value, 'Computer Networks');
+  assert.equal(get('rag-question').value, practicePrompt);
+  assert.equal(get('rag-question').focused, true);
+  assert.deepEqual(get('rag-question').selection, [0, 0]);
+  assert.equal(get('rag-study-draft').hidden, false);
+  assert.equal(requests.filter(request => request.url.endsWith('/api/rag/ask')).length, 0);
+
+  const edited = practicePrompt + ' Use a small example.';
+  get('rag-question').value = edited;
+  get('rag-question').dispatchEvent(new Event('input'));
+  await submit();
+  const ragRequests = requests.filter(request => request.url.endsWith('/api/rag/ask'));
+  assert.equal(ragRequests.length, 1);
+  assert.deepEqual(JSON.parse(ragRequests[0].options.body), {
+    question: edited, subject: 'Computer Networks', top_k: 5,
+  });
+  assert.equal(get('rag-answer').textContent, answer);
+});
+
+test('cancelling an unedited study prompt restores the prior direct question', async () => {
+  const { get, requests } = setupCoaching();
+  await new Promise(setImmediate);
+  get('rag-subject').value = 'Theory of Computation';
+  await get('cn-start-btn').listeners.click();
+  await get('cn-view-progress').listeners.click();
+  get('cn-coaching-list').children[0].children[2].listeners.click();
+  get('rag-cancel-study-draft').listeners.click();
+
+  assert.equal(get('rag-question').value, question);
+  assert.equal(get('rag-subject').value, 'Theory of Computation');
+  assert.equal(get('rag-study-draft').hidden, true);
+  assert.equal(requests.some(request => request.url.endsWith('/api/rag/ask')), false);
+});
+
+test('a new diagnostic clears recommendations and ignores a late report from the old session', async () => {
+  let resolveOld;
+  let reports = 0;
+  const { get, requests } = setupCoaching(() => {
+    if (++reports === 1) return respond(coachingReport);
+    return new Promise(resolve => { resolveOld = resolve; });
+  });
+  await new Promise(setImmediate);
+  await get('cn-start-btn').listeners.click();
+  await get('cn-view-progress').listeners.click();
+  get('cn-coaching-list').children[0].children[2].listeners.click();
+  const late = get('cn-view-progress').listeners.click();
+  await get('cn-start-btn').listeners.click();
+  resolveOld(respond(coachingReport));
+  await late;
+
+  assert.equal(get('cn-coaching').hidden, true);
+  assert.equal(get('cn-mastery-container').hidden, true);
+  assert.equal(get('cn-coaching-list').children.length, 0);
+  assert.equal(get('rag-question').value, question);
+  assert.equal(get('rag-study-draft').hidden, true);
+  assert.equal(requests.findLast(request => request.url.endsWith('/mastery')).options.signal.aborted, true);
+  assert.equal(requests.some(request => request.url.endsWith('/api/rag/ask')), false);
 });

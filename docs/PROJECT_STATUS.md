@@ -21,7 +21,8 @@
 - **Saved Textbook AI checkpoint** `2b7e2905e62853a65df55093400e37133aa20de4` on `dev/edupulse-stabilization`, with message `Redesign Textbook AI interface and improve RAG reliability`. It includes the desktop width refinement.
 - **Saved unified UI checkpoint** `155d26d9f4861c484617f49bcc45308ed45bee60` on `dev/edupulse-stabilization`, with message `Unify EduPulse AI application design and accessibility`. The commit contains the three web files and the status update.
 - **Saved Knowledge Tracing checkpoint** `e445b0db7148b661864cc42a98cd359caa894659` on `dev/edupulse-stabilization`, with message `Strengthen diagnostic session scope and prerequisite reporting`.
-- **Current task** The local BCS502 diagnostic now covers Modules 1–5 at draft theory level. The expansion, integration, and verification changes remain uncommitted for review. The faculty-facing deployment is unchanged.
+- **Saved five-module CN code checkpoint** `c4d8e112eb4fdf556ceb1cd475b5d1775633ad6c` on `dev/edupulse-stabilization`, with message `Expand Computer Networks diagnostic coverage across five modules`. The Git commit contains application code, tests, and documentation. The expanded banks are preserved separately in the ignored private checkpoint.
+- **Current task** Session-guided coaching is implemented and locally verified. The coaching changes remain uncommitted for review. The faculty-facing deployment is unchanged.
 
 ## Deployment resource inventory
 
@@ -91,6 +92,17 @@ These are the historically reported settings. The current hosted revision, setti
   - `cn_concept_catalog.json.before_cn_coverage_20261208.bak` — `047dffb558b4149e3b008c864008da0432c37a47cf9298d1f5dd85217544a323`
   - `cn_diagnostic_questions.json.before_cn_coverage_20261208.bak` — `d5633505d24fb936ebaec935ae4b83d09fe833e5c5676a634d58397ec80443bf`
 
+## Private CN checkpoint and faculty review
+
+- The ignored folder `data/processed/cn_private_checkpoint_20261208` contains byte-for-byte copies of the 115-question and 34-concept banks, the SHA-256 `manifest.json` associated with the CN code commit, and the 115-row `faculty_review.csv`. The CSV includes question wording and options, module and concept mappings, answer keys, explanations, available item references, prerequisite relationships, and both verification flags. It is local review material pending permission and faculty review.
+- Expanded catalog SHA-256 is `7f686a24b3587a59dab5d0509004af37205ed4dc8869541af7eeeff46883a271`. Expanded question bank SHA-256 is `c3a5f44f9e1ab96b1a8089584a40ae39d099df366aff8fa85037c0dc7f21f136`. Both match the active files. The Git checkpoint alone requires separate bank provisioning to run the diagnostics.
+
+## Session-guided coaching verification
+
+- Knowledge Tracing surfaces up to five session-based study, assessment, and reinforcement steps in its progress and final reports. Prerequisites are prioritized, and zero- or one-attempt estimates do not trigger low-mastery study recommendations. Cross-module assessment guidance names the module. The two-attempt and 70% rules are unchanged.
+- **Study with Textbook AI** opens an editable Computer Networks question. Zero RAG requests are made at handoff. Explicit submission uses the existing standalone Textbook AI request with the edited question, subject, and retrieval limit. The draft staging control can restore a previous question. New diagnostic sessions clear old recommendations and reject delayed report responses from the prior session.
+- The full suite passed **117/117 pytest cases in 16.08 seconds**. All **12 Node regressions**, JavaScript syntax checking, and **39 localhost API requests** passed. Headless Chrome completed Module 1 at **1440 × 1000** and Module 3 at **390 × 844**. Both verified evidence-based guidance, focus at the beginning of the prepared question, mock responses only after explicit submission, clearing recommendations when changing sessions, and no horizontal overflow. Chrome and the local server were stopped.
+
 ## Roadmap
 
 | Priority | Work |
@@ -100,9 +112,9 @@ These are the historically reported settings. The current hosted revision, setti
 | 3 | Review the saved unified UI on the faculty demonstration display. Validate live provider behavior and retrieval quality separately, including claim-to-page citation accuracy. |
 | 4 | The Sections menu and all eight sections passed the local Chrome mobile walkthrough. Confirm the demonstration layout in the intended browser and display setup. |
 | 5 | Align model reporting and product labels. Preserve serving versus offline model identity and threshold distinctions, label historical outcomes separately, and document calibration, subgroup evidence, and VTU validation gaps. |
-| 6 | Review the five-module draft with faculty, validate concept and prerequisite mappings, and plan practical assessment and piloting. TOC/IR scope and mastery-linked coaching remain separate work. |
+| 6 | Review the five-module draft and study prompts with faculty. Validate concept and prerequisite mappings and plan practical assessment and piloting. Persistent tutoring and TOC/IR scope remain separate work. |
 | 7 | Prepare final academic deliverables for the 18 December 2026 demonstration. Reconcile the README with the application, cite the exact saved metrics, document limitations and data permissions, and rehearse the faculty demonstration. |
 
-**Recommended next development task** Run a faculty review of the expanded BCS502 draft, including the module placement, question quality, answer keys, and prerequisite graph, before provisioning or publication.
+**Recommended next development task** Use the private CSV in a faculty review of the BCS502 bank and walk through its linked study recommendations before provisioning or a student pilot.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.

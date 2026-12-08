@@ -655,9 +655,13 @@
               </select>
               <label for="rag-question">Question</label>
               <textarea id="rag-question" name="question" rows="5" required
-                aria-describedby="rag-question-error"
+                aria-describedby="rag-question-error rag-study-draft"
                 placeholder="E.g. How does TCP congestion control work?"></textarea>
               <p id="rag-question-error" class="rag-form-error" role="alert" hidden>Enter a question to continue.</p>
+              <div id="rag-study-draft" class="rag-study-draft" hidden>
+                <p>Study question prepared. Review or edit it before asking.</p>
+                <button type="button" class="rag-copy" id="rag-cancel-study-draft">Cancel study question</button>
+              </div>
               <button id="rag-ask-btn" class="rag-submit" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">Ask Textbook AI</button>
             </form>
 
@@ -723,14 +727,19 @@
             <button class="primary-btn" id="cn-submit-answer-btn" type="button" disabled>
               Submit Answer
             </button>
+            <button class="btn btn-outline" id="cn-view-progress" type="button">View progress</button>
             <div id="cn-answer-feedback" class="rag-status" aria-live="polite"></div>
           </div>
         </div>
 
         <div class="glass-card section-card" id="cn-mastery-container" hidden>
           <div class="card-header">
-            <h3 class="card-title">Concept Mastery Report</h3>
+            <h3 class="card-title" id="cn-mastery-title" tabindex="-1">Concept Mastery Report</h3>
           </div>
+          <section class="cn-coaching" id="cn-coaching" aria-labelledby="cn-coaching-title" hidden>
+            <h4 class="card-title" id="cn-coaching-title">Suggested next steps</h4>
+            <ol id="cn-coaching-list"></ol>
+          </section>
           <div id="cn-mastery-report"></div>
           <div class="cn-prerequisite-section">
             <h3 class="card-title">Prerequisite Readiness & Learning Recommendations</h3>

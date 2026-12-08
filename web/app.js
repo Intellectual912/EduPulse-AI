@@ -1274,6 +1274,34 @@ function renderTextbookReferences(list, sources) {
   return seen.size;
 }
 
+let textbookStudyDraft = null;
+
+function dismissTextbookStudyDraft(restore = false) {
+  if (!textbookStudyDraft) return;
+  if (restore) {
+    document.getElementById('rag-question').value = textbookStudyDraft.question;
+    document.getElementById('rag-subject').value = textbookStudyDraft.subject;
+  }
+  textbookStudyDraft = null;
+  document.getElementById('rag-study-draft').hidden = true;
+}
+
+function openTextbookStudyPrompt(prompt) {
+  const questionInput = document.getElementById('rag-question');
+  const subjectSelect = document.getElementById('rag-subject');
+  const previous = textbookStudyDraft ?? { question: questionInput.value, subject: subjectSelect.value };
+
+  switchTab('textbook');
+  subjectSelect.value = 'Computer Networks';
+  questionInput.value = prompt;
+  questionInput.dispatchEvent(new Event('input'));
+  textbookStudyDraft = previous;
+  document.getElementById('rag-study-draft').hidden = false;
+  questionInput.focus();
+  questionInput.setSelectionRange(0, 0);
+  questionInput.scrollTop = 0;
+}
+
 function initTextbookAI() {
   const form = document.getElementById('rag-form');
   if (!form) return;
@@ -1301,6 +1329,13 @@ function initTextbookAI() {
   questionInput.addEventListener('input', () => {
     questionError.hidden = true;
     questionInput.removeAttribute('aria-invalid');
+    dismissTextbookStudyDraft();
+  });
+
+  subjectSelect.addEventListener('change', () => dismissTextbookStudyDraft());
+  document.getElementById('rag-cancel-study-draft')?.addEventListener('click', () => {
+    dismissTextbookStudyDraft(true);
+    questionInput.focus();
   });
 
   questionInput.addEventListener('keydown', event => {
@@ -1339,6 +1374,7 @@ function initTextbookAI() {
       return;
     }
 
+    dismissTextbookStudyDraft();
     currentAnswer = '';
     askButton.disabled = true;
     askButton.textContent = 'Finding an answer?';
@@ -1419,8 +1455,12 @@ function initKnowledgeTracing() {
   const submitButton = document.getElementById('cn-submit-answer-btn');
   const feedback = document.getElementById('cn-answer-feedback');
   const masteryContainer = document.getElementById('cn-mastery-container');
+  const masteryTitle = document.getElementById('cn-mastery-title');
   const masteryReport = document.getElementById('cn-mastery-report');
   const prerequisiteReport = document.getElementById('cn-prerequisite-report');
+  const viewProgress = document.getElementById('cn-view-progress');
+  const coaching = document.getElementById('cn-coaching');
+  const coachingList = document.getElementById('cn-coaching-list');
 
   if (!startButton || !moduleSelect || !moduleCount || !submitButton) {
     console.error('Knowledge Tracing elements not found.');
@@ -1432,6 +1472,8 @@ function initKnowledgeTracing() {
   let currentIndex = 0;
   let selectedOption = null;
   let answered = false;
+  let sessionController;
+  let masteryController;
   const availableModules = new Map();
 
   function showModuleCount() {
@@ -1508,10 +1550,53 @@ function initKnowledgeTracing() {
     submitButton.textContent = 'Submit Answer';
   }
 
+  function clearMasteryReport() {
+    masteryController?.abort();
+    masteryContainer.hidden = true;
+    coaching.hidden = true;
+    coachingList.replaceChildren();
+    masteryReport.replaceChildren();
+    prerequisiteReport.replaceChildren();
+  }
+
+  function renderCoachingRecommendations(steps) {
+    const labels = { study: 'Study', assessment: 'Assessment', reinforcement: 'Practice' };
+    coachingList.replaceChildren();
+    for (const step of steps) {
+      const item = document.createElement('li');
+      const heading = document.createElement('strong');
+      heading.textContent = `${labels[step.kind]} · ${step.concept_name} · Module ${step.module}`;
+      const reason = document.createElement('p');
+      reason.textContent = step.reason;
+      item.append(heading, reason);
+
+      if (step.kind === 'assessment') {
+        const action = document.createElement('p');
+        action.textContent = step.action;
+        item.appendChild(action);
+      } else if (step.prompt) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-outline';
+        button.textContent = 'Study with Textbook AI';
+        button.setAttribute('aria-label', `Study ${step.concept_name} with Textbook AI`);
+        button.addEventListener('click', () => openTextbookStudyPrompt(step.prompt));
+        item.appendChild(button);
+      }
+      coachingList.appendChild(item);
+    }
+    coaching.hidden = steps.length === 0;
+  }
+
   async function loadMasteryReport() {
+    if (!sessionId) return;
+    masteryController?.abort();
+    masteryController = new AbortController();
+    const { signal } = masteryController;
     try {
       const response = await fetch(
-        `${API_BASE}/api/cn-knowledge-tracing/sessions/${sessionId}/mastery`
+        `${API_BASE}/api/cn-knowledge-tracing/sessions/${sessionId}/mastery`,
+        { signal }
       );
 
       if (!response.ok) {
@@ -1519,6 +1604,7 @@ function initKnowledgeTracing() {
       }
 
       const data = await response.json();
+      if (signal.aborted) return;
       masteryReport.replaceChildren();
 
       (data.mastery_report || []).forEach(item => {
@@ -1580,19 +1666,28 @@ function initKnowledgeTracing() {
         prerequisiteReport.appendChild(row);
       });
 
+      renderCoachingRecommendations(data.coaching_recommendations || []);
       masteryContainer.hidden = false;
+      masteryTitle.focus();
     } catch (error) {
-      status.textContent = `Mastery report error: ${error.message}`;
+      if (!signal.aborted) status.textContent = `Mastery report error: ${error.message}`;
     }
   }
 
+  viewProgress.addEventListener('click', loadMasteryReport);
+
   startButton.addEventListener('click', async () => {
+    sessionController?.abort();
+    sessionController = new AbortController();
+    const { signal } = sessionController;
+    sessionId = null;
     startButton.disabled = true;
     startButton.textContent = 'Starting...';
     status.textContent = 'Creating diagnostic session...';
 
     questionContainer.hidden = true;
-    masteryContainer.hidden = true;
+    clearMasteryReport();
+    dismissTextbookStudyDraft(true);
     feedback.textContent = '';
 
     try {
@@ -1601,6 +1696,7 @@ function initKnowledgeTracing() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal,
           body: JSON.stringify({
             module: Number(moduleSelect.value)
           })
@@ -1608,6 +1704,7 @@ function initKnowledgeTracing() {
       );
 
       const data = await response.json();
+      if (signal.aborted) return;
 
       if (!response.ok) {
         throw new Error(data.detail || 'Could not start session.');
@@ -1635,13 +1732,14 @@ function initKnowledgeTracing() {
   });
 
   submitButton.addEventListener('click', async () => {
-    if (!sessionId || !questions.length) return;
+    if (!sessionId || !questions.length || submitButton.disabled) return;
 
     if (answered) {
       currentIndex++;
 
       if (currentIndex >= questions.length) {
         questionContainer.hidden = true;
+        submitButton.disabled = true;
         status.textContent = 'All diagnostic questions completed.';
         await loadMasteryReport();
         return;
@@ -1654,6 +1752,9 @@ function initKnowledgeTracing() {
     if (!selectedOption) return;
 
     submitButton.disabled = true;
+    const optionInputs = optionsContainer.querySelectorAll('input');
+    optionInputs.forEach(radio => { radio.disabled = true; });
+    const { signal } = sessionController;
 
     try {
       const response = await fetch(
@@ -1661,6 +1762,7 @@ function initKnowledgeTracing() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal,
           body: JSON.stringify({
             session_id: sessionId,
             question_id: questions[currentIndex].question_id,
@@ -1670,16 +1772,14 @@ function initKnowledgeTracing() {
       );
 
       const data = await response.json();
+      if (signal.aborted) return;
 
       if (!response.ok) {
         throw new Error(data.detail || 'Could not submit answer.');
       }
 
       answered = true;
-
-      optionsContainer.querySelectorAll('input').forEach(radio => {
-        radio.disabled = true;
-      });
+      clearMasteryReport();
 
       feedback.textContent =
         `${data.correct ? 'Correct!' : 'Incorrect.'} ` +
@@ -1694,6 +1794,8 @@ function initKnowledgeTracing() {
 
       submitButton.disabled = false;
     } catch (error) {
+      if (signal.aborted) return;
+      optionInputs.forEach(radio => { radio.disabled = false; });
       feedback.textContent = `Error: ${error.message}`;
       submitButton.disabled = false;
     }

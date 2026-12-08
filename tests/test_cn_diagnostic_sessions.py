@@ -43,6 +43,7 @@ def client(tmp_path, monkeypatch):
             ("single-a", "single"),
             ("practice-a", "practice"),
             ("advanced-a", "advanced"),
+            ("advanced-b", "advanced"),
             ("mixed-a", "mixed"),
         ]
     ]
@@ -81,7 +82,7 @@ def report(client, session_id):
 
 @pytest.mark.parametrize(("module", "question_id", "concept_ids", "question_count"), [
     (1, "intro-a", {"intro", "single", "practice"}, 4),
-    (2, "advanced-a", {"advanced", "mixed"}, 2),
+    (2, "advanced-a", {"advanced", "mixed"}, 3),
 ])
 def test_module_sessions_issue_and_grade_only_their_own_questions(
     client, module, question_id, concept_ids, question_count,
@@ -155,7 +156,7 @@ def test_all_module_session_reports_and_updates_all_scoped_concepts(client, payl
     session = start_session(client, payload)
     session_id = session["session_id"]
     assert session["module"] is None
-    assert len(session["questions"]) == 6
+    assert len(session["questions"]) == 7
     for question_id in ("intro-a", "advanced-a"):
         assert submit(client, session_id, question_id).status_code == 200
 
@@ -206,3 +207,76 @@ def test_readiness_distinguishes_evidence_from_mastery_threshold(client, option,
     assert "too few items" in after_two["mixed"]["recommendation"]
     if expected == "Needs attention":
         assert "Review these prerequisite concepts: Intro." in after_two["mixed"]["recommendation"]
+
+
+def test_low_mastery_prioritizes_a_prerequisite_and_prepares_a_study_prompt(client):
+    session_id = start_session(client, {"module": 1})["session_id"]
+    for item in ("intro-a", "intro-b"):
+        assert submit(client, session_id, item, "B").status_code == 200
+
+    coaching = report(client, session_id)["coaching_recommendations"]
+    step = coaching[0]
+    assert step["concept_id"] == "intro"
+    assert step["kind"] == "study"
+    assert "Prerequisite for Practice" in step["reason"]
+    assert "2 attempts" in step["reason"] and "below the 70% study threshold" in step["reason"]
+    assert "Intro as a prerequisite for Practice" in step["prompt"]
+    assert "worked example" in step["prompt"] and "self-check question" in step["prompt"]
+    assert session_id not in step["prompt"] and "%" not in step["prompt"]
+    assert sum(candidate["concept_id"] == "intro" for candidate in coaching) == 1
+
+
+@pytest.mark.parametrize("attempts", [0, 1])
+def test_insufficient_evidence_recommends_assessment_without_a_mastery_claim(client, attempts):
+    session_id = start_session(client, {"module": 1})["session_id"]
+    if attempts:
+        assert submit(client, session_id, "intro-a", "B").status_code == 200
+
+    steps = report(client, session_id)["coaching_recommendations"]
+    assert steps[0]["concept_id"] == "intro"
+    assert steps[0]["kind"] == "assessment"
+    assert "%" not in steps[0]["reason"] and "prompt" not in steps[0]
+    assert "in this session" in steps[0]["action"]
+    single_item = next(step for step in steps if step["concept_id"] == "single")
+    assert single_item["kind"] == "assessment" and "too few items" in single_item["action"]
+
+
+def test_direct_review_follows_prerequisite_assessment(client):
+    session_id = start_session(client, {"module": 2})["session_id"]
+    for item in ("advanced-a", "advanced-b"):
+        assert submit(client, session_id, item, "B").status_code == 200
+
+    steps = report(client, session_id)["coaching_recommendations"]
+    assert [(step["concept_id"], step["kind"]) for step in steps[:3]] == [
+        ("intro", "assessment"), ("single", "assessment"), ("advanced", "study"),
+    ]
+    assert "Guide me through Advanced in Computer Networks" in steps[2]["prompt"]
+
+
+def test_cross_module_prerequisite_requires_evidence_in_current_session(client):
+    all_modules = start_session(client, {})["session_id"]
+    for item in ("intro-a", "intro-b"):
+        assert submit(client, all_modules, item, "B").status_code == 200
+    assert report(client, all_modules)["coaching_recommendations"][0]["kind"] == "study"
+
+    module_two = start_session(client, {"module": 2})["session_id"]
+    step = report(client, module_two)["coaching_recommendations"][0]
+    assert step["concept_id"] == "intro"
+    assert step["kind"] == "assessment" and step["module"] == 1
+    assert "0 attempts" in step["reason"] and "Prerequisite for Advanced" in step["reason"]
+    assert "Module 1 diagnostic" in step["action"] and "prompt" not in step
+
+
+def test_sufficient_mastery_offers_one_reinforcement_action(client):
+    session_id = start_session(client, {"module": 1})["session_id"]
+    for item in ("intro-a", "intro-b"):
+        assert submit(client, session_id, item).status_code == 200
+
+    steps = report(client, session_id)["coaching_recommendations"]
+    practice = [step for step in steps if step["kind"] == "reinforcement"]
+    assert len(practice) == 1
+    assert practice[0]["concept_id"] == "intro"
+    assert "meets the 70%" in practice[0]["reason"]
+    assert "self-check question about Intro" in practice[0]["prompt"]
+    assert "%" not in practice[0]["prompt"]
+    assert steps[-1] == practice[0]

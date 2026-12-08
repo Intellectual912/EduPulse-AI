@@ -1600,6 +1600,29 @@ input[type="range"]::-webkit-slider-thumb:hover {
   margin-top: 22px;
 }
 
+.cn-coaching {
+  margin-bottom: 20px;
+  padding: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+}
+
+#cn-coaching-list {
+  margin: 8px 0 0;
+  padding-left: 22px;
+}
+
+#cn-coaching-list li {
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+#cn-coaching-list li + li { border-top: 1px solid var(--border-glass); }
+#cn-coaching-list p { margin: 4px 0; color: var(--text-secondary); }
+#cn-coaching-list button { margin-top: 6px; white-space: normal; }
+#cn-view-progress { margin-top: 16px; }
+
 #panel-knowledge-tracing .section-note {
   margin-top: 16px;
   color: var(--text-muted);
@@ -1754,6 +1777,16 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 
 /* Textbook AI reading workspace */
+.rag-study-draft {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+
+.rag-study-draft p { margin: 0 0 8px; }
+
 .main-content.textbook-view {
   max-width: none;
   padding: 0;

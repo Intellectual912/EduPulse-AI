@@ -14,6 +14,7 @@ CONCEPT_CATALOG_PATH = DATA_DIR / "cn_concept_catalog.json"
 QUESTION_BANK_PATH = DATA_DIR / "cn_diagnostic_questions.json"
 MINIMUM_ATTEMPTS = 2
 MASTERY_THRESHOLD = 0.70
+MAX_COACHING_STEPS = 5
 
 
 class CNDiagnosticService:
@@ -166,12 +167,23 @@ class CNDiagnosticService:
         return self._prerequisite_report(self._concept_progress())
 
     def get_reports(self):
-        """Return both reports from the same set of observations."""
+        """Return mastery, readiness, and coaching from the same observations."""
         progress = self._concept_progress()
+        mastery = self._mastery_report(progress)
+        prerequisites = self._prerequisite_report(progress)
         return {
-            "mastery_report": self._mastery_report(progress),
-            "prerequisite_report": self._prerequisite_report(progress),
+            "mastery_report": mastery,
+            "prerequisite_report": prerequisites,
+            "coaching_recommendations": self._coaching_recommendations(progress, mastery, prerequisites),
         }
+
+    @staticmethod
+    def _evidence_status(concept):
+        if concept["questions_attempted"] < MINIMUM_ATTEMPTS:
+            return "Insufficient evidence"
+        if concept["mastery"] < MASTERY_THRESHOLD:
+            return "Needs attention"
+        return "Ready"
 
     def _assessment_recommendation(self, prerequisite, in_scope):
         name = prerequisite["concept_name"]
@@ -201,14 +213,11 @@ class CNDiagnosticService:
                 prerequisite = progress[prerequisite_id]
                 name = prerequisite["concept_name"]
                 in_scope = prerequisite_id in self._concept_scope
-                if prerequisite["questions_attempted"] < MINIMUM_ATTEMPTS:
-                    status = "Insufficient evidence"
+                status = self._evidence_status(prerequisite)
+                if status == "Insufficient evidence":
                     missing_evidence.append(self._assessment_recommendation(prerequisite, in_scope))
-                elif prerequisite["mastery"] < MASTERY_THRESHOLD:
-                    status = "Needs attention"
+                elif status == "Needs attention":
                     needs_review.append(name)
-                else:
-                    status = "Ready"
 
                 prerequisite_results.append({
                     "concept_id": prerequisite_id,
@@ -247,3 +256,83 @@ class CNDiagnosticService:
             })
 
         return report
+
+    def _coaching_recommendations(self, progress, mastery, prerequisite_report):
+        prerequisite_review = {}
+        prerequisite_assessment = {}
+        concept_review = {}
+        concept_assessment = {}
+        reinforcement = {}
+        readiness = {row["concept_id"]: row["readiness"] for row in prerequisite_report}
+
+        for row in prerequisite_report:
+            for prerequisite in row["prerequisites"]:
+                concept = progress[prerequisite["concept_id"]]
+                concept_id = concept["concept_id"]
+                dependent = row["concept_name"]
+                if prerequisite["status"] == "Needs attention" and concept_id not in prerequisite_review:
+                    prerequisite_review[concept_id] = self._coaching_step(concept, "study", dependent)
+                elif prerequisite["status"] == "Insufficient evidence" and concept_id not in prerequisite_assessment:
+                    prerequisite_assessment[concept_id] = self._coaching_step(concept, "assessment", dependent)
+
+        for concept in mastery:
+            concept_id = concept["concept_id"]
+            status = self._evidence_status(concept)
+            if status == "Needs attention":
+                concept_review[concept_id] = self._coaching_step(concept, "study")
+            elif status == "Insufficient evidence":
+                concept_assessment[concept_id] = self._coaching_step(concept, "assessment")
+            elif not reinforcement and readiness[concept_id] in {"No prerequisites", "Ready"}:
+                reinforcement[concept_id] = self._coaching_step(concept, "reinforcement")
+
+        # Set each target only once so its highest-priority rationale is retained.
+        ranked = {}
+        for group in (prerequisite_review, prerequisite_assessment, concept_review,
+                      concept_assessment, reinforcement):
+            for concept_id, step in group.items():
+                ranked.setdefault(concept_id, step)
+        return list(ranked.values())[:MAX_COACHING_STEPS]
+
+    def _coaching_step(self, concept, kind, dependent=None):
+        concept_id = concept["concept_id"]
+        name = concept["concept_name"]
+        attempts = concept["questions_attempted"]
+        estimate = concept["mastery_percentage"]
+        threshold = MASTERY_THRESHOLD * 100
+        step = {
+            "concept_id": concept_id,
+            "concept_name": name,
+            "module": concept["module"],
+            "kind": kind,
+        }
+        if kind == "assessment":
+            attempt_label = "attempt" if attempts == 1 else "attempts"
+            step["reason"] = (
+                f"{attempts} {attempt_label} in this session. "
+                f"At least {MINIMUM_ATTEMPTS} are needed for an assessment-based recommendation."
+            )
+            step["action"] = self._assessment_recommendation(concept, concept_id in self._concept_scope)
+        elif kind == "study":
+            topic = f"{name} as a prerequisite for {dependent}" if dependent else name
+            step["reason"] = (
+                f"{estimate:g}% estimated mastery after {attempts} attempts, "
+                f"below the {threshold:g}% study threshold."
+            )
+            step["prompt"] = (
+                f"Guide me through {topic} in Computer Networks. Start with a question that "
+                "asks me to make a prediction, then use one short worked example. Finish with "
+                "a new self-check question and leave its solution for me to attempt."
+            )
+        else:
+            step["reason"] = (
+                f"{estimate:g}% estimated mastery after {attempts} attempts meets the "
+                f"{threshold:g}% threshold. Try applying the concept in a new situation."
+            )
+            step["prompt"] = (
+                f"Give me one Computer Networks self-check question about {name} using a new "
+                "example. Ask me to justify my reasoning, offer one short hint, and leave "
+                "the solution for me to attempt."
+            )
+        if dependent:
+            step["reason"] = f"Prerequisite for {dependent}. " + step["reason"]
+        return step

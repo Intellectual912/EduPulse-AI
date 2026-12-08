@@ -13,8 +13,8 @@ EduPulse AI identifies enrolments that may benefit from early intervention. Its 
 | Risk Simulator | `POST /api/simulate` returns an illustrative score and rule-based coaching advice from slider inputs. |
 | Cutoff Window and Feature Catalog | `GET /api/cutoff-diagnostics` and `GET /api/features` show observation-window diagnostics and feature metadata. |
 | Pipeline Audit | Static descriptions and EDA figures served under `/figures`. |
-| Textbook AI | `POST /api/rag/ask` receives a standalone question for the selected subject. |
-| Knowledge Tracing | `GET /api/cn-knowledge-tracing/modules` reports available modules and their bank counts. `POST /api/cn-knowledge-tracing/sessions`, `POST /api/cn-knowledge-tracing/answer`, and `GET /api/cn-knowledge-tracing/sessions/{session_id}/mastery` power the CN diagnostic UI. `POST /api/knowledge-tracing/demo` is a standalone BKT API. |
+| Textbook AI | `POST /api/rag/ask` receives a standalone question for the selected subject, including edited study prompts explicitly submitted by the learner. |
+| Knowledge Tracing | `GET /api/cn-knowledge-tracing/modules` reports available modules and their bank counts. `POST /api/cn-knowledge-tracing/sessions`, `POST /api/cn-knowledge-tracing/answer`, and `GET /api/cn-knowledge-tracing/sessions/{session_id}/mastery` power the CN diagnostic UI. The mastery response includes session-scoped coaching recommendations. `POST /api/knowledge-tracing/demo` is a standalone BKT API. |
 
 `GET /api/health` reports dataset rows, feature count, and cutoff, along with file presence for the CN and cutoff inputs and whether the cutoff table loaded. It is an availability indicator for those resources. Inference, valid diagnostic content, and RAG operation require separate checks.
 
@@ -87,7 +87,13 @@ The expansion retains all original IDs and adds 62 questions and 17 concepts. `C
 
 The prerequisite graph has 27 edges. Its four cross-module dependencies are Module 3 Packet Switching and Forwarding on Module 1 switching fundamentals, Module 3 network-layer services and Module 4 transport services on Module 1 TCP/IP, and Module 5 client/server programming on Module 4 transport services. The bank samples BCS502 theory topics and leaves practical lab assessment and proficiency validation open. Faculty review of item accuracy, difficulty, distractors, prerequisite choices, and prospective piloting remains pending. Source permissions and a private provisioning route are required before deployment. [VTU BCS502 syllabus and practical outcomes](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=5).
 
-Current coaching consists of rule-based prompts and actions in the drawer and simulator, plus concept feedback and readiness recommendations in the CN diagnostic. Adaptive multi-turn coaching linked to mastery remains outstanding. OULAD has assessment-level results without item-level concept labels. The mapping workbook and validator are scaffolding. Preserve their verification requirement and avoid inventing OULAD concept mappings.
+### Session-guided coaching
+
+The mastery endpoint adds `coaching_recommendations` from the same session snapshot as the mastery and prerequisite reports. The report is available through **View progress** and at completion. It shows up to five next steps with one entry per concept. The order is assessed prerequisites below 70%, prerequisites needing assessment, assessed concepts below 70%, concepts needing assessment, and up to one reinforcement step for a concept that meets the threshold and whose prerequisites are ready or absent. The threshold is used only after at least two distinct attempts. Missing cross-module evidence is shown as assessment guidance for the named module, with the existing all-module requirement for combined evidence.
+
+**Study with Textbook AI** switches to the Computer Networks composer, prepares a concept or prerequisite prompt, and focuses the text for review. Study prompts ask for reasoning, an example, and a self-check. Reinforcement prompts ask the learner to try a new situation. The existing **Ask Textbook AI** action submits the edited question. The prepared text contains academic concept names and teaching instructions. Session IDs, enrolment data, risk scores, and diagnostic mastery values stay out of the prompt and the request. Starting a new diagnostic clears its predecessor's recommendations and dismisses an unedited study draft. A previous direct question can also be restored by cancelling the study draft.
+
+Coaching is deterministic and tied to the current in-memory diagnostic. Textbook AI answers remain standalone. Faculty validation, assessment calibration, and persistent adaptive tutoring remain open. The drawer and simulator continue to use their own rule-based prompts and actions. OULAD has assessment-level records, and item-level concept mappings for OULAD are unverified.
 
 ## RAG and faculty feedback
 
