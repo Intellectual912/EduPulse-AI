@@ -1274,6 +1274,46 @@ function renderTextbookReferences(list, sources) {
   return seen.size;
 }
 
+function renderTextbookCitationStatus(element, data) {
+  if (!element) return;
+  element.replaceChildren();
+  const validation = data?.citation_validation;
+  const details = [];
+  if (data?.generation_mode !== 'retrieval_only' && data?.grounding_status === 'insufficient_sources') {
+    details.push('The answer reports insufficient source evidence.');
+  }
+
+  if (validation?.status === 'matched' || validation?.status === 'unmatched') {
+    const matchedCount = validation.matched?.length || 0;
+    const unmatchedCount = validation.unmatched?.length || 0;
+    if (matchedCount) {
+      details.push(`${matchedCount} ${matchedCount === 1 ? 'citation matches' : 'citations match'} the supplied page metadata. Check the passages for claim support.`);
+    }
+    if (unmatchedCount) {
+      details.push(`${unmatchedCount} ${unmatchedCount === 1 ? 'citation' : 'citations'} could not be matched to the supplied pages.`);
+    }
+  } else if (validation?.status === 'missing') {
+    details.push('No citations in the requested filename and PDF page format were found. The references below show the retrieved pages.');
+  }
+
+  if (details.length) {
+    const summary = document.createElement('p');
+    summary.textContent = details.join(' ');
+    element.append(summary);
+    if (validation?.unmatched?.length) {
+      const list = document.createElement('ul');
+      validation.unmatched.slice(0, 3).forEach(item => {
+        const reference = document.createElement('li');
+        reference.textContent = item.reference;
+        list.append(reference);
+      });
+      element.append(list);
+    }
+  }
+  element.dataset.state = validation?.status || '';
+  element.hidden = details.length === 0;
+}
+
 let textbookStudyDraft = null;
 
 function dismissTextbookStudyDraft(restore = false) {
@@ -1311,6 +1351,7 @@ function initTextbookAI() {
   const questionError = document.getElementById('rag-question-error');
   const subjectSelect = document.getElementById('rag-subject');
   const status = document.getElementById('rag-status');
+  const citationStatus = document.getElementById('rag-citation-status');
   const submitted = document.getElementById('rag-submitted');
   const submittedQuestion = document.getElementById('rag-submitted-question');
   const submittedSubject = document.getElementById('rag-submitted-subject');
@@ -1389,6 +1430,7 @@ function initTextbookAI() {
     submittedQuestion.textContent = question;
     submitted.hidden = false;
     updateStatus('loading', 'Searching the textbook and preparing your answer?');
+    renderTextbookCitationStatus(citationStatus);
 
     if (window.matchMedia?.('(max-width: 760px)')?.matches) {
       status.closest('.rag-reader')?.scrollIntoView({ block: 'start' });
@@ -1415,6 +1457,7 @@ function initTextbookAI() {
       answerElement.hidden = false;
       copyButton.hidden = false;
       references.hidden = renderTextbookReferences(sources, data.sources) === 0;
+      renderTextbookCitationStatus(citationStatus, data);
 
       const legacyMode = data.fallback
         ? (data.provider === 'OpenRouter (Backup)' ? 'backup' : 'retrieval_only')
@@ -1424,7 +1467,9 @@ function initTextbookAI() {
           updateStatus('backup', 'Generated with OpenRouter, the backup provider.');
           break;
         case 'retrieval_only':
-          updateStatus('retrieval_only', 'Answer generation is unavailable. Showing retrieved passages.');
+          updateStatus('retrieval_only', data.grounding_status === 'insufficient_sources'
+            ? 'No usable passages were available in the selected sources.'
+            : 'Answer generation is unavailable. Showing retrieved passages.');
           break;
         default:
           updateStatus('primary', 'Generated with ' + (data.provider || 'Textbook AI') + '.');

@@ -1,0 +1,96 @@
+[
+  {
+    "id": "cn-osi", "subject": "Computer Networks", "kind": "direct",
+    "question": "What are the seven layers of the OSI reference model, from bottom to top?",
+    "evidence": [{"source": "Computer Networks Textbook.pdf", "pages": [83, 84], "why": "The OSI stack and the layer comparison figure show the ordering."}]
+  },
+  {
+    "id": "cn-tcpip", "subject": "Computer Networks", "kind": "paraphrase",
+    "question": "Which layers in the five-layer TCP/IP model act between neighbouring devices, and which have an end-to-end role?",
+    "evidence": [{"source": "Computer Networks Textbook.pdf", "pages": [75, 76, 77], "why": "The device diagram and layer discussion distinguish hop-by-hop service from logical end-to-end communication."}]
+  },
+  {
+    "id": "cn-switching", "subject": "Computer Networks", "kind": "comparison",
+    "question": "Compare how circuit-switched and packet-switched networks allocate link capacity when several users send bursts.",
+    "evidence": [
+      {"source": "Computer Networks Textbook.pdf", "pages": [249, 250, 252], "why": "Circuit setup reserves channels and holds them for the connection."},
+      {"source": "Computer Networks Textbook.pdf", "pages": [252, 253], "why": "Packet switching makes resources available on demand and can introduce queueing."}
+    ]
+  },
+  {
+    "id": "cn-hdlc", "subject": "Computer Networks", "kind": "direct",
+    "question": "What do HDLC supervisory frames do when the receiver cannot piggyback its control information?",
+    "evidence": [{"source": "Computer Networks Textbook.pdf", "pages": [346, 347], "why": "The S-frame discussion describes flow and error control and its response types."}]
+  },
+  {
+    "id": "cn-forwarding", "subject": "Computer Networks", "kind": "paraphrase",
+    "question": "One router task builds the next-hop table and another uses it for each incoming packet. What is the difference between those tasks?",
+    "evidence": [{"source": "Computer Networks Textbook.pdf", "pages": [552, 553], "why": "The network-layer discussion explicitly separates routing from forwarding."}]
+  },
+  {
+    "id": "cn-rip-ospf", "subject": "Computer Networks", "kind": "comparison",
+    "question": "Compare RIP and OSPF in terms of their routing algorithms and route metrics.",
+    "evidence": [
+      {"source": "Computer Networks Textbook.pdf", "pages": [652, 671], "why": "RIP uses distance-vector routing and hop count."},
+      {"source": "Computer Networks Textbook.pdf", "pages": [657, 671], "why": "OSPF uses link-state routing and configured costs."}
+    ]
+  },
+  {
+    "id": "cn-transport", "subject": "Computer Networks", "kind": "comparison",
+    "question": "How do TCP and UDP differ in connection setup and delivery guarantees?",
+    "evidence": [
+      {"source": "Computer Networks Textbook.pdf", "pages": [79, 775, 776, 778, 781], "why": "The text describes the independent UDP datagram and its best-effort delivery."},
+      {"source": "Computer Networks Textbook.pdf", "pages": [79, 782, 790], "why": "The text describes TCP connection setup and reliable delivery or its setup procedure."}
+    ]
+  },
+  {
+    "id": "toc-dfa", "subject": "Theory of Computation", "kind": "direct",
+    "question": "What five components specify a deterministic finite automaton?",
+    "evidence": [{"source": "TOC Textbook.pdf", "pages": [62, 63], "why": "Section 2.2.1 states the five-tuple and acceptance notation."}]
+  },
+  {
+    "id": "toc-pumping", "subject": "Theory of Computation", "kind": "paraphrase",
+    "question": "How can the pumping lemma show that a language is not regular when repeating part of a selected string produces a string outside it?",
+    "evidence": [{"source": "TOC Textbook.pdf", "pages": [142, 143, 144], "why": "Section 4.1 states the lemma and shows the contradiction argument and adversarial choices."}]
+  },
+  {
+    "id": "ir-retrieval-vs-data", "subject": "Information Retrieval", "kind": "comparison",
+    "question": "How does information retrieval differ from data retrieval according to the introductory chapter?",
+    "evidence": [{"source": "Information Retrieval Textbook.pdf", "pages": [19, 20], "why": "The opening discussion contrasts finding relevant information with exact structured conditions."}]
+  },
+  {
+    "id": "ir-process", "subject": "Information Retrieval", "kind": "paraphrase",
+    "question": "In the introductory retrieval process, why is an index built before a user's query is processed?",
+    "evidence": [{"source": "Information Retrieval Textbook.pdf", "pages": [27, 28], "why": "The retrieval-process description and diagram connect prior indexing to fast query processing."}]
+  },
+  {
+    "id": "scheme-cn-credits", "subject": "AIML Scheme and Syllabus", "kind": "syllabus",
+    "question": "How many credits does the Semester V Computer Networks course BCS502 carry in the AIML scheme?",
+    "evidence": [
+      {"source": "5th sem aiml scheme.pdf", "pages": [1], "why": "The scheme table lists BCS502 and its credits."}
+    ]
+  },
+  {
+    "id": "syllabus-ir-indexing", "subject": "AIML Scheme and Syllabus", "kind": "syllabus",
+    "question": "Which indexing and searching topics are listed under Module 4 of the BAI515B Information Retrieval syllabus?",
+    "evidence": [{"source": "5th sem aiml syllabus.pdf", "pages": [20], "why": "The BAI515B Module 4 heading lists the indexing and searching topics."}]
+  },
+  {
+    "id": "gap-ir-bm25", "subject": "Information Retrieval", "kind": "insufficient",
+    "question": "Give the Okapi BM25 scoring formula, including the document length normalization term.",
+    "evidence": [],
+    "judgment": "The local excerpt mentions Okapi as a system on page 25. Its indexed introduction contains no BM25 formula."
+  },
+  {
+    "id": "scope-toc-dns", "subject": "Theory of Computation", "kind": "out_of_scope",
+    "question": "How does DNS caching expiry affect a recursive resolver?",
+    "evidence": [],
+    "judgment": "DNS caching is discussed in the Computer Networks textbook on PDF page 957. The selected automata textbook has no DNS or Domain Name System matches."
+  },
+  {
+    "id": "scope-cn-syllabus", "subject": "Computer Networks", "kind": "out_of_scope",
+    "question": "Which topics does the official VTU Semester V BCS502 syllabus list in Module 5?",
+    "evidence": [],
+    "judgment": "The official list is on syllabus PDF page 5 under AIML Scheme and Syllabus. The selected Computer Networks textbook can describe protocols but supplies no official VTU module assignment."
+  }
+]

@@ -151,6 +151,84 @@ test('uses text if the sanitizer is missing or fails', async () => {
   }
 });
 
+test('citation status distinguishes matching metadata from claim support and retrieved pages', async () => {
+  const { get, submit } = setup({
+    load: () => respond({
+      ...fixture,
+      citation_validation: { status: 'matched', matched: fixture.sources, unmatched: [] },
+    }),
+  });
+  await submit();
+
+  const status = get('rag-citation-status');
+  assert.equal(status.dataset.state, 'matched');
+  assert.equal(status.hidden, false);
+  assert.match(status.children[0].textContent, /matches the supplied page metadata/);
+  assert.match(status.children[0].textContent, /Check the passages for claim support/);
+  assert.equal(get('rag-sources').children[0].children[1].textContent, 'PDF page 42');
+});
+
+test('unmatched references render as text and do not replace the retrieved page', async () => {
+  const invalid = '[Source: <img src=x onerror=alert(1)>.pdf, PDF page: 911]';
+  const { get, submit } = setup({
+    load: () => respond({
+      ...fixture, answer: answer + '\n\n' + invalid, generation_mode: 'backup',
+      citation_validation: {
+        status: 'unmatched', matched: [], unmatched: [{ reference: invalid, reason: 'unknown_source' }],
+      },
+    }),
+  });
+  await submit();
+
+  const status = get('rag-citation-status');
+  assert.equal(status.dataset.state, 'unmatched');
+  assert.match(status.children[0].textContent, /could not be matched/);
+  assert.equal(status.children[1].children[0].textContent, invalid);
+  assert.equal(get('rag-status').dataset.state, 'backup');
+  assert.equal(get('rag-sources').children[0].children[1].textContent, 'PDF page 42');
+  assert.match(get('rag-answer').textContent, /911/);
+});
+
+test('missing citation warning clears for a new request and an insufficient response', async () => {
+  let resolveNext;
+  let requested = false;
+  const { get, submit } = setup({
+    load() {
+      if (requested) return new Promise(resolve => { resolveNext = resolve; });
+      requested = true;
+      return respond({ ...fixture, citation_validation: { status: 'missing', matched: [], unmatched: [] } });
+    },
+  });
+  await submit();
+  const status = get('rag-citation-status');
+  assert.equal(status.hidden, false);
+  assert.match(status.children[0].textContent, /No citations in the requested/);
+
+  const pending = submit();
+  assert.equal(status.hidden, true);
+  resolveNext(respond({
+    ...fixture, generation_mode: 'primary', grounding_status: 'insufficient_sources',
+    citation_validation: { status: 'not_applicable', matched: [], unmatched: [] },
+  }));
+  await pending;
+  assert.equal(status.hidden, false);
+  assert.match(status.children[0].textContent, /reports insufficient source evidence/);
+});
+
+test('retrieval-only status distinguishes no usable evidence from retrieved passages', async () => {
+  const { get, submit } = setup({
+    load: () => respond({
+      ...fixture, sources: [], generation_mode: 'retrieval_only', grounding_status: 'insufficient_sources',
+      citation_validation: { status: 'not_applicable', matched: [], unmatched: [] },
+    }),
+  });
+  await submit();
+
+  assert.match(get('rag-status').textContent, /No usable passages/);
+  assert.equal(get('rag-citation-status').hidden, true);
+  assert.equal(get('rag-references').hidden, true);
+});
+
 test('reports invalid input and loading, copies a successful answer, and clears stale content on error', async () => {
   let resolveFirst;
   let first = true;

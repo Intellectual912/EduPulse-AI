@@ -22,7 +22,8 @@
 - **Saved unified UI checkpoint** `155d26d9f4861c484617f49bcc45308ed45bee60` on `dev/edupulse-stabilization`, with message `Unify EduPulse AI application design and accessibility`. The commit contains the three web files and the status update.
 - **Saved Knowledge Tracing checkpoint** `e445b0db7148b661864cc42a98cd359caa894659` on `dev/edupulse-stabilization`, with message `Strengthen diagnostic session scope and prerequisite reporting`.
 - **Saved five-module CN code checkpoint** `c4d8e112eb4fdf556ceb1cd475b5d1775633ad6c` on `dev/edupulse-stabilization`, with message `Expand Computer Networks diagnostic coverage across five modules`. The Git commit contains application code, tests, and documentation. The expanded banks are preserved separately in the ignored private checkpoint.
-- **Current task** Session-guided coaching is implemented and locally verified. The coaching changes remain uncommitted for review. The faculty-facing deployment is unchanged.
+- **Saved session-guided coaching checkpoint** `74911e185a62f5c6df7e3c45208d9522c7d30b22` on `dev/edupulse-stabilization`, with message `Integrate mastery-driven study recommendations with Textbook AI`.
+- **Current task** RAG citation metadata validation, source inventory, and the offline retrieval benchmark are implemented and verified locally. These changes remain uncommitted for review. The faculty-facing deployment is unchanged.
 
 ## Deployment resource inventory
 
@@ -103,18 +104,26 @@ These are the historically reported settings. The current hosted revision, setti
 - **Study with Textbook AI** opens an editable Computer Networks question. Zero RAG requests are made at handoff. Explicit submission uses the existing standalone Textbook AI request with the edited question, subject, and retrieval limit. The draft staging control can restore a previous question. New diagnostic sessions clear old recommendations and reject delayed report responses from the prior session.
 - The full suite passed **117/117 pytest cases in 16.08 seconds**. All **12 Node regressions**, JavaScript syntax checking, and **39 localhost API requests** passed. Headless Chrome completed Module 1 at **1440 × 1000** and Module 3 at **390 × 844**. Both verified evidence-based guidance, focus at the beginning of the prepared question, mock responses only after explicit submission, clearing recommendations when changing sessions, and no horizontal overflow. Chrome and the local server were stopped.
 
+## RAG grounding verification
+
+- The indexed inventory is **3,586 CN textbook chunks**, **1,489 TOC textbook chunks**, **107 IR excerpt chunks**, and **105 scheme and syllabus chunks**. TOC matches the BCS503 textbook edition and is suitable for a module-level diagnostic source audit. The local IR PDF contains the 1999 edition's introduction and front matter. A broader BAI515B bank requires approved advanced chapters aligned to the syllabus.
+- The [offline retrieval benchmark](../reports/rag_retrieval_evaluation.md) uses an existing cached MiniLM snapshot and 16 locally judged questions. Before and after, the ranks of all returned chunks were identical. At least one judged page was retrieved at top 1/3/5 for **5/13**, **10/13**, and **12/13** answerable cases. All evidence groups were hit at top five for **10/13**. All three gap cases returned candidates within their filters. No relevance cutoff was added.
+- Tokenless BM25 queries previously raised a key error and now retain semantic ranking. With no usable passages the API reports insufficient sources before invoking a provider. The prompt distinguishes substantive textbook evidence from contents and syllabus material. It asks for an explicit evidence-gap statement when the supplied passages cannot answer.
+- Citation checks distinguish matching metadata, unmatched markers, and missing markers. Incorrect citations stay visible and are never substituted. Retrieved references are displayed separately. A metadata match does not establish claim support. Provider abstention on live questions remains unverified.
+- The full suite passed **128/128 pytest cases in 16.61 seconds**, all **16 Node regressions**, and JavaScript syntax checking. **11 mocked-provider localhost API smoke checks** passed. Headless Chrome verified seven citation and availability states at **1440 × 1000** and **390 × 844**, with active Markdown sanitization, unchanged reference page metadata, and no horizontal overflow. Chrome and the loopback server were stopped.
+
 ## Roadmap
 
 | Priority | Work |
 |---|---|
 | 1 | Enrolment identity is fixed and regression-tested locally. Include both demonstrated enrolments in browser and deployment acceptance checks once authorized. |
 | 2 | Confirm rights and a private provisioning route for the CN banks, then compare current Render settings with the documented expectations and verify the approved deployment. Review student-level data access and textbook redistribution permissions before broader exposure. |
-| 3 | Review the saved unified UI on the faculty demonstration display. Validate live provider behavior and retrieval quality separately, including claim-to-page citation accuracy. |
+| 3 | Review the saved unified UI on the faculty demonstration display. Broaden the RAG benchmark and assess claim-to-passage support and live provider abstention separately. |
 | 4 | The Sections menu and all eight sections passed the local Chrome mobile walkthrough. Confirm the demonstration layout in the intended browser and display setup. |
 | 5 | Align model reporting and product labels. Preserve serving versus offline model identity and threshold distinctions, label historical outcomes separately, and document calibration, subgroup evidence, and VTU validation gaps. |
 | 6 | Review the five-module draft and study prompts with faculty. Validate concept and prerequisite mappings and plan practical assessment and piloting. Persistent tutoring and TOC/IR scope remain separate work. |
 | 7 | Prepare final academic deliverables for the 18 December 2026 demonstration. Reconcile the README with the application, cite the exact saved metrics, document limitations and data permissions, and rehearse the faculty demonstration. |
 
-**Recommended next development task** Use the private CSV in a faculty review of the BCS502 bank and walk through its linked study recommendations before provisioning or a student pilot.
+**Recommended next development task** Have faculty review claim-to-passage support for a held-out set of representative CN and TOC questions, including comparisons and evidence gaps.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.
