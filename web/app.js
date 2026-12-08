@@ -189,6 +189,11 @@ function renderComparativeGrid(comp) {
 }
 
 function renderCharts(data) {
+  Chart.defaults.animation = false;
+  const theme = getComputedStyle(document.documentElement);
+  const tone = token => theme.getPropertyValue(token).trim();
+  const chartText = tone("--text-muted");
+  const chartGrid = tone("--border-glass");
   // Chart 1: Outcomes Donut
   const ctxOutcomes = document.getElementById('chart-outcomes');
   if (ctxOutcomes) {
@@ -204,8 +209,8 @@ function renderCharts(data) {
             outcomes.Withdrawn || 0,
             outcomes.Distinction || 0
           ],
-          backgroundColor: ['#10b981', '#f43f5e', '#f59e0b', '#06b6d4'],
-          borderColor: '#0a0e17',
+          backgroundColor: [tone("--accent-emerald"), tone("--accent-rose"), tone("--accent-amber"), tone("--brand-blue")],
+          borderColor: tone("--bg-card"),
           borderWidth: 2,
           hoverOffset: 6
         }]
@@ -216,7 +221,7 @@ function renderCharts(data) {
         plugins: {
           legend: {
             position: 'bottom',
-            labels: { color: '#94a3b8', font: { family: 'Plus Jakarta Sans', size: 12 } }
+            labels: { color: chartText, font: { family: 'Plus Jakarta Sans', size: 12 } }
           }
         },
         cutout: '68%'
@@ -235,7 +240,7 @@ function renderCharts(data) {
         datasets: [{
           label: 'Risk Rate (%)',
           data: mods.map(m => m.risk_rate),
-          backgroundColor: mods.map(m => m.risk_rate > 50 ? '#f43f5e' : '#06b6d4'),
+          backgroundColor: mods.map(m => m.risk_rate > 50 ? tone("--accent-rose") : tone("--brand-blue")),
           borderRadius: 6
         }]
       },
@@ -246,12 +251,12 @@ function renderCharts(data) {
           y: {
             beginAtZero: true,
             max: 70,
-            grid: { color: 'rgba(255, 255, 255, 0.05)' },
-            ticks: { color: '#94a3b8', callback: val => `${val}%` }
+            grid: { color: chartGrid },
+            ticks: { color: chartText, callback: val => `${val}%` }
           },
           x: {
             grid: { display: false },
-            ticks: { color: '#94a3b8' }
+            ticks: { color: chartText }
           }
         },
         plugins: {
@@ -272,7 +277,7 @@ function renderCharts(data) {
         datasets: [{
           label: 'At-Risk Rate (%)',
           data: edu.map(e => e.risk_rate),
-          backgroundColor: '#3b82f6',
+          backgroundColor: tone("--brand-blue"),
           borderRadius: 6
         }]
       },
@@ -284,12 +289,12 @@ function renderCharts(data) {
           x: {
             beginAtZero: true,
             max: 70,
-            grid: { color: 'rgba(255, 255, 255, 0.05)' },
-            ticks: { color: '#94a3b8', callback: val => `${val}%` }
+            grid: { color: chartGrid },
+            ticks: { color: chartText, callback: val => `${val}%` }
           },
           y: {
             grid: { display: false },
-            ticks: { color: '#94a3b8' }
+            ticks: { color: chartText }
           }
         },
         plugins: {
@@ -315,7 +320,7 @@ function renderCharts(data) {
               (comp.vle_active_days?.safe || 0) * 20,
               comp.submission_rate?.safe || 0
             ],
-            backgroundColor: '#10b981',
+            backgroundColor: tone("--accent-emerald"),
             borderRadius: 6
           },
           {
@@ -325,7 +330,7 @@ function renderCharts(data) {
               (comp.vle_active_days?.risk || 0) * 20,
               comp.submission_rate?.risk || 0
             ],
-            backgroundColor: '#f43f5e',
+            backgroundColor: tone("--accent-rose"),
             borderRadius: 6
           }
         ]
@@ -336,18 +341,18 @@ function renderCharts(data) {
         scales: {
           y: {
             beginAtZero: true,
-            grid: { color: 'rgba(255, 255, 255, 0.05)' },
-            ticks: { color: '#94a3b8' }
+            grid: { color: chartGrid },
+            ticks: { color: chartText }
           },
           x: {
             grid: { display: false },
-            ticks: { color: '#94a3b8' }
+            ticks: { color: chartText }
           }
         },
         plugins: {
           legend: {
             position: 'top',
-            labels: { color: '#94a3b8' }
+            labels: { color: chartText }
           }
         }
       }
@@ -468,7 +473,7 @@ async function loadStudents() {
     if (paginationInfo) {
       const start = (data.page - 1) * data.limit + 1;
       const end = Math.min(data.page * data.limit, data.total);
-      paginationInfo.textContent = `Showing ${start.toLocaleString()}?${end.toLocaleString()} of ${data.total.toLocaleString()} students`;
+      paginationInfo.textContent = `Showing ${start.toLocaleString()}–${end.toLocaleString()} of ${data.total.toLocaleString()} students`;
     }
 
     if (prevBtn) prevBtn.disabled = (data.page <= 1);
@@ -495,13 +500,13 @@ function renderStudentsTable(students) {
     const scoreStr = (s.mean_score !== null && s.mean_score !== undefined) ? `${s.mean_score} / 100` : '<span style="color: var(--text-muted);">None due</span>';
     const inactiveStr = (s.vle_days_since_last_activity !== null && s.vle_days_since_last_activity !== undefined) ? `${s.vle_days_since_last_activity}d ago` : 'Never';
     const riskPill = isRisk
-      ? `<span class="risk-pill at-risk">⚠️ ${s.final_result}</span>`
-      : `<span class="risk-pill safe">SAFE ${s.final_result}</span>`;
+      ? `<span class="risk-pill at-risk">At risk · ${s.final_result}</span>`
+      : `<span class="risk-pill safe">On track · ${s.final_result}</span>`;
 
     return `
       <tr>
         <td>
-          <a class="student-id-link" data-enrolment-index="${index}">#${s.id_student}</a>
+          <button type="button" class="student-id-link" data-enrolment-index="${index}">#${s.id_student}</button>
         </td>
         <td><strong>${s.code_module}</strong></td>
         <td>${s.code_presentation}</td>
@@ -524,7 +529,7 @@ function renderStudentsTable(students) {
   // Attach click handlers to open drawer
   tbody.querySelectorAll('.student-id-link, .inspect-btn').forEach(el => {
     const enrolment = students[el.dataset.enrolmentIndex];
-    el.addEventListener('click', () => openStudentModal(enrolment));
+    el.addEventListener('click', () => openStudentModal(enrolment, el));
   });
 }
 
@@ -635,16 +640,16 @@ function renderSimulationResults(data, inputs) {
   if (percentEl) percentEl.textContent = `${prob}%`;
 
   // Color mapping
-  let color = '#10b981';
+  let color = 'var(--accent-emerald)';
   let badgeClass = 'badge success';
   if (prob >= 70) {
-    color = '#f43f5e';
+    color = 'var(--accent-rose)';
     badgeClass = 'badge danger';
   } else if (prob >= 45) {
-    color = '#f59e0b';
-    badgeClass = 'badge';
+    color = 'var(--accent-amber)';
+    badgeClass = 'badge warning';
   } else if (prob >= 25) {
-    color = '#38bdf8';
+    color = 'var(--brand-blue)';
     badgeClass = 'badge highlight';
   }
 
@@ -660,7 +665,7 @@ function renderSimulationResults(data, inputs) {
   // Gauge animation
   if (gaugeCircle) {
     const deg = Math.round((prob / 100) * 360);
-    gaugeCircle.style.background = `conic-gradient(${color} 0deg, ${color} ${deg}deg, rgba(255, 255, 255, 0.08) ${deg}deg 360deg)`;
+    gaugeCircle.style.background = `conic-gradient(${color} 0deg, ${color} ${deg}deg, var(--border-glass) ${deg}deg 360deg)`;
   }
 
   // Key factors
@@ -723,7 +728,7 @@ function renderCutoffTable(rows) {
       : `<span class="badge">Reference Window</span>`;
 
     return `
-      <tr style="${isSelected ? 'background: rgba(6, 182, 212, 0.08); font-weight: 600;' : ''}">
+      <tr style="${isSelected ? 'background: var(--blue-tint); font-weight: 600;' : ''}">
         <td><strong>Day ${r.cutoff_day}</strong></td>
         <td>${r.cohort_after_exclusions?.toLocaleString()}</td>
         <td>${r.presentations_with_assessment} / ${r.presentations_total}</td>
@@ -841,11 +846,14 @@ function initModal() {
 }
 
 let activeStudentRequest;
+let drawerTrigger;
 
 function closeModal() {
   activeStudentRequest?.abort();
   const backdrop = document.getElementById('student-modal-backdrop');
   if (backdrop) backdrop.classList.remove('open');
+  if (drawerTrigger?.isConnected) drawerTrigger.focus();
+  drawerTrigger = null;
 }
 
 function renderModelPrediction(data) {
@@ -894,7 +902,7 @@ function renderModelPredictionError(message) {
   bodyEl.appendChild(section);
 }
 
-async function openStudentModal({ id_student: studentId, code_module, code_presentation }) {
+async function openStudentModal({ id_student: studentId, code_module, code_presentation }, trigger) {
   activeStudentRequest?.abort();
   activeStudentRequest = new AbortController();
   const { signal } = activeStudentRequest;
@@ -909,6 +917,10 @@ async function openStudentModal({ id_student: studentId, code_module, code_prese
   const bodyEl = document.getElementById('modal-drawer-body');
 
   if (backdrop) backdrop.classList.add('open');
+  drawerTrigger = trigger;
+  window.requestAnimationFrame?.(() => {
+    if (!signal.aborted) document.getElementById('btn-close-modal')?.focus({ preventScroll: true });
+  });
   if (titleEl) titleEl.textContent = `Student #${studentId}`;
   if (metaTagsEl) metaTagsEl.innerHTML = '';
   if (bodyEl) bodyEl.innerHTML = `<div class="loading-state">Loading detailed records for student #${studentId}...</div>`;
@@ -957,7 +969,7 @@ async function openStudentModal({ id_student: studentId, code_module, code_prese
         const section = document.createElement('section');
         section.id = 'lstm-prediction-section';
         section.style.cssText =
-          'margin-top: 20px; padding: 18px; border: 1px solid var(--brand-purple, #a78bfa); border-radius: 12px;';
+          'margin-top: 20px; padding: 18px; border: 1px solid var(--brand-blue); border-radius: 12px;';
 
         const heading = document.createElement('h3');
         heading.className = 'drawer-section-title';
@@ -1148,7 +1160,7 @@ function renderStudentDetail(data) {
     </div>
 
     <!-- Socratic Coach Blueprint -->
-    <div class="glass-card" style="background: rgba(6, 182, 212, 0.05); border-color: rgba(6, 182, 212, 0.25);">
+    <div class="glass-card" style="background: var(--blue-tint); border-color: var(--border-glass);">
       <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px;">
         <span style="font-size: 18px;">AI</span>
         <h3 class="card-title" style="font-size: 16px;">AI Socratic Coaching Blueprint</h3>

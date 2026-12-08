@@ -18,7 +18,8 @@
 - **Checkpoint verification** The complete `tests/` suite passed **72/72 in 12.12 seconds**. JavaScript syntax, both Node regressions, and **19/19** loopback requests passed.
 - **Actual serving results** Student 80329 / CCC / 2014J resolved to CCC, with XGBoost **90.7% Critical Risk** and LSTM **59.2% At Risk**. Student 80329 / DDD / 2014J resolved to DDD, with XGBoost **46.4% Elevated Risk** and LSTM **34.7% On Track**. The 6516 / AAA / 2014J scores matched the baseline for both full-key and legacy prediction requests.
 - **Saved packaging checkpoint** `1c1a7ec103e2dcd7232f38accd931d185b898a1e` on `dev/edupulse-stabilization`, with message `Improve deployment resource packaging and readiness reporting`. The aggregate cutoff CSV is committed with documented attribution. CN deployment still awaits approved inputs.
-- **Current task** The Textbook AI redesign and reliability fixes are verified locally and remain uncommitted for review. The faculty-facing deployment is unchanged.
+- **Saved Textbook AI checkpoint** `2b7e2905e62853a65df55093400e37133aa20de4` on `dev/edupulse-stabilization`, with message `Redesign Textbook AI interface and improve RAG reliability`. It includes the desktop width refinement.
+- **Current task** The unified light academic UI is implemented and verified locally. The application-wide UI changes and this status update are pending review. The faculty-facing deployment is unchanged.
 
 ## Deployment resource inventory
 
@@ -63,18 +64,26 @@ These are the historically reported settings. The current hosted revision, setti
 - Headless Chrome at **1440 × 1000** and **390 × 844** used the app's public Marked, DOMPurify, Chart.js, and font assets with mocked RAG responses. Inspection included screenshots, keyboard navigation and focus, loading and error states, copying, three provider outcomes, Unicode, source deduplication, and plain-text fallback. Normal answer text measured **10.35:1** against white with font sizes **17 px** and **16 px**, respectively. The document did not overflow horizontally after the navigation correction. Wide tables and code scrolled inside the mobile answer. Live provider operation, retrieval quality, and faculty acceptance remain open.
 - The user approved the light design direction and reported a successful local Groq-generated answer. The subsequent layout check used mocked answers to isolate presentation. At **100% zoom**, the desktop width limit and padding restricted the visible cards to **1,152 px**. The CSS-only refinement widened the wrapper from **1,240 to 1,320 px** and the card grid from **1,152 to 1,272 px** at **1440 × 1000** and **1920 × 1080**. The question panel remained **320 px**, the answer card expanded from **804 to 924 px**, and the maximum prose width kept the measured text column at **736 px** versus **734 px** before. Desktop references gained spacing and slightly larger text. At **390 × 844**, the **351 px** stacked grid and accessible Sections menu were preserved. Chrome showed no page-level horizontal overflow at any of the three widths. All nine Node tests, the JavaScript syntax check, and 12 localhost smoke checks passed.
 
+## Unified application UI verification
+
+- Shared navigation, branding, and all seven dashboard and diagnostic sections now use off-white backgrounds, white panels, navy and slate text, blue controls, visible focus, and risk labels with explicit text. Dashboard charts use the shared palette. Tables scroll inside their cards. The Textbook AI workspace and its answer rendering are preserved.
+- Actual headless Chrome screenshots and interactions covered all eight sections at **1440 × 1000**, **1920 × 1080**, and **390 × 844** at 100% zoom. No section overflowed the page horizontally. Testing exposed mobile overflow in Pipeline Audit and a drawer focus timing issue. Both passed the final rerun after the fixes.
+- Chrome exercised all four Overview charts, cohort search, filters, sorting and pagination, both 80329 enrolments and saved predictions, simulator controls, all five cutoff rows, the 63-feature catalog, Pipeline Audit figures, and a complete 14-question local Module 1 session with six mastery rows and six prerequisite entries. Keyboard testing covered section navigation and drawer focus on open, Escape, and close.
+- Mocked Textbook AI responses verified sanitized Markdown, Unicode, references, copying, loading, error, and all three provider labels. Normal answer text measured **10.35:1**. Wide Markdown tables and code scroll inside the answer surface. No external AI provider calls were made during verification.
+- The complete `tests/` suite passed **89/89 in 15.86 seconds**. All **9 Node regressions**, JavaScript syntax checking, and **12 localhost smoke checks** passed. Pytest, Node, and the Chrome and smoke command each exited **0**. The local test servers and browser processes were stopped. Backend code, API contracts, model artifacts, thresholds, datasets, and CN resources were outside the unified UI changes.
+
 ## Roadmap
 
 | Priority | Work |
 |---|---|
 | 1 | Enrolment identity is fixed and regression-tested locally. Include both demonstrated enrolments in browser and deployment acceptance checks once authorized. |
 | 2 | Confirm rights and a private provisioning route for the CN banks, then compare current Render settings with the documented expectations and verify the approved deployment. Review student-level data access and textbook redistribution permissions before broader exposure. |
-| 3 | Review the uncommitted Textbook AI redesign with faculty. On approval, validate live provider behavior and retrieval quality separately, including claim-to-page citation accuracy. |
-| 4 | The mobile Sections menu and reader passed local Chrome checks. Include the remaining dashboard and diagnostic workflows in broader small-screen acceptance. |
+| 3 | Review the uncommitted unified UI on the faculty demonstration display. Validate live provider behavior and retrieval quality separately, including claim-to-page citation accuracy. |
+| 4 | The Sections menu and all eight sections passed the local Chrome mobile walkthrough. Confirm the demonstration layout in the intended browser and display setup. |
 | 5 | Align model reporting and product labels. Preserve serving versus offline model identity and threshold distinctions, label historical outcomes separately, and document calibration, subgroup evidence, and VTU validation gaps. |
 | 6 | Confirm diagnostic scope for CN Modules 3–5 and TOC/IR. Address session scope and cross-module prerequisite handling. Obtain faculty review of question/concept mappings and assess the feasibility of mastery-linked coaching. |
 | 7 | Prepare final academic deliverables for the 18 December 2026 demonstration. Reconcile the README with the application, cite the exact saved metrics, document limitations and data permissions, and rehearse the faculty demonstration. |
 
-**Recommended next development task** Review the widened desktop workspace on the intended demonstration display, then decide whether to approve the UI checkpoint.
+**Recommended next development task** Review the uncommitted unified UI on the intended demonstration display before saving the next local checkpoint.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.

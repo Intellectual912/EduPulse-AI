@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EduPulse AI â€” Early-Warning Academic Risk Platform & Socratic Coach</title>
+  <title>EduPulse AI — Early-Warning Academic Risk Platform & Socratic Coach</title>
   <meta name="description" content="EduPulse AI: Real-time academic risk prediction and Socratic coaching platform engineered from the Open University Learning Analytics Dataset (OULAD).">
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,41 +21,36 @@
     <header class="navbar" id="main-navbar">
       <div class="nav-left">
         <div class="brand-logo">
-          <div class="pulse-ring"></div>
-          <span class="logo-icon">&#9889;</span>
+          <span class="brand-mark" aria-hidden="true">EP</span>
           <span class="brand-title">EduPulse <span class="highlight">AI</span></span>
-        </div>
-        <div class="server-badge" id="server-status-badge">
-          <span class="status-dot"></span>
-          <span class="status-text">Dev Server Live &bull; Port 8080</span>
         </div>
       </div>
 
       <button type="button" class="nav-toggle" id="nav-toggle" aria-controls="main-nav-tabs" aria-expanded="false">Sections</button>
       <nav class="nav-links" id="main-nav-tabs" aria-label="Application sections">
         <button class="nav-tab active" id="tab-btn-overview" data-tab="overview" aria-current="page">
-          <span class="tab-icon">&#128200;</span> Overview
+          Overview
         </button>
         <button class="nav-tab" id="tab-btn-students" data-tab="students">
-          <span class="tab-icon">&#128101;</span> Student Cohort
+          Student Cohort
         </button>
         <button class="nav-tab" id="tab-btn-simulator" data-tab="simulator">
-          <span class="tab-icon">&#9889;</span> Risk Simulator
+          Risk Simulator
         </button>
         <button class="nav-tab" id="tab-btn-cutoff" data-tab="cutoff">
-          <span class="tab-icon">&#9200;</span> Cutoff Window
+          Cutoff Window
         </button>
         <button class="nav-tab" id="tab-btn-features" data-tab="features">
-          <span class="tab-icon">&#128203;</span> Feature Catalog
+          Feature Catalog
         </button>
         <button class="nav-tab" id="tab-btn-audit" data-tab="audit">
-          <span class="tab-icon">&#128300;</span> Pipeline Audit
+          Pipeline Audit
         </button>
         <button class="nav-tab" id="tab-btn-textbook" data-tab="textbook">
-          <span class="tab-icon">&#128218;</span> Textbook AI
+          Textbook AI
         </button>
         <button class="nav-tab" id="tab-btn-knowledge-tracing" data-tab="knowledge-tracing">
-          <span class="tab-icon">&#129504;</span> Knowledge Tracing
+          Knowledge Tracing
         </button>
       </nav>
 
@@ -74,7 +69,7 @@
         <!-- Hero Section -->
         <div class="hero-banner">
           <div class="hero-text">
-            <span class="hero-eyebrow">Milestone 1 Benchmark &bull; Cutoff Day 28</span>
+            <span class="hero-eyebrow">OULAD cohort overview</span>
             <h1 class="hero-heading">Early-Warning Student Academic Risk Classifier</h1>
             <p class="hero-desc">
               Predicting students heading for academic difficulty at <strong>course day 28</strong> (~10% into the term), 
@@ -98,7 +93,6 @@
           <div class="kpi-card" id="kpi-total-enrolments">
             <div class="kpi-header">
               <span class="kpi-title">Monitored Enrolments</span>
-              <span class="kpi-icon">&#127891;</span>
             </div>
             <div class="kpi-number" id="val-total-enrolments">27,522</div>
             <div class="kpi-subtext">Post-cutoff valid cohort (5,055 pre-day 28 withdrawals excluded)</div>
@@ -106,8 +100,7 @@
 
           <div class="kpi-card danger" id="kpi-at-risk">
             <div class="kpi-header">
-              <span class="kpi-title">At-Risk Prevalence</span>
-              <span class="kpi-icon">&#9888;&#65039;</span>
+              <span class="kpi-title">Historical risk prevalence</span>
             </div>
             <div class="kpi-number" id="val-at-risk-rate">44.1%</div>
             <div class="kpi-subtext" id="val-at-risk-count">12,143 students (Fail: 7,037 + Withdrawn: 5,106)</div>
@@ -115,8 +108,7 @@
 
           <div class="kpi-card success" id="kpi-on-track">
             <div class="kpi-header">
-              <span class="kpi-title">On-Track (Passing)</span>
-              <span class="kpi-icon">&#9989;</span>
+              <span class="kpi-title">Historical on-track outcomes</span>
             </div>
             <div class="kpi-number" id="val-on-track-rate">55.9%</div>
             <div class="kpi-subtext" id="val-on-track-count">15,379 students (Pass: 12,356 + Distinction: 3,023)</div>
@@ -125,7 +117,6 @@
           <div class="kpi-card accent" id="kpi-features-count">
             <div class="kpi-header">
               <span class="kpi-title">Leakage-Free Features</span>
-              <span class="kpi-icon">&#128737;&#65039;</span>
             </div>
             <div class="kpi-number">63</div>
             <div class="kpi-subtext">Across 4 families: Demographics, Timing, Assessment, VLE</div>
@@ -262,7 +253,7 @@
 
         <!-- Data Table Card -->
         <div class="glass-card table-card">
-          <div class="table-responsive">
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Scrollable student cohort table">
             <table class="data-table" id="students-table">
               <thead>
                 <tr>
@@ -290,7 +281,7 @@
           <!-- Pagination Bar -->
           <div class="pagination-bar" id="students-pagination">
             <div class="pagination-info" id="pagination-info-text">
-              Showing 1â€“25 of 27,522 students
+              Showing 1–25 of 27,522 students
             </div>
             <div class="pagination-controls">
               <button class="btn-page" id="btn-prev-page" disabled>&larr; Prev</button>
@@ -316,7 +307,7 @@
         <div class="simulator-layout">
           <!-- Controls Column -->
           <div class="glass-card sim-controls-card">
-            <h3 class="card-title">Early Warning Levers (Day â‰¤ 28)</h3>
+            <h3 class="card-title">Early Warning Levers (Day ≤ 28)</h3>
             <p class="card-subtitle">Test how engagement & coursework timeliness shift risk probabilities</p>
 
             <div class="slider-group">
@@ -348,7 +339,7 @@
 
             <div class="slider-group">
               <div class="slider-header">
-                <label for="sim-score">First Assessment Score (0â€“100)</label>
+                <label for="sim-score">First Assessment Score (0–100)</label>
                 <span class="slider-val" id="val-sim-score">68</span>
               </div>
               <input type="range" id="sim-score" min="0" max="100" step="1" value="68">
@@ -463,7 +454,6 @@
 
         <div class="glass-card cutoff-rationale-card">
           <div class="rationale-header">
-            <span class="rationale-icon">&#128161;</span>
             <div>
               <h3 class="rationale-title">The Fundamental Prediction Dilemma in Learning Analytics</h3>
               <p class="rationale-text">
@@ -480,14 +470,14 @@
             <h3 class="card-title">Cutoff Diagnostics Matrix (`cutoff_diagnostics.csv`)</h3>
             <span class="badge success">Empirically Verified</span>
           </div>
-          <div class="table-responsive">
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Scrollable cutoff diagnostics table">
             <table class="data-table cutoff-table">
               <thead>
                 <tr>
                   <th>Cutoff Day</th>
                   <th>Cohort Size</th>
                   <th>Modules with Due Work</th>
-                  <th>Enrolments with â‰¥1 Grade</th>
+                  <th>Enrolments with ≥1 Grade</th>
                   <th>Mean Graded Work</th>
                   <th>VLE Clicks in Window</th>
                   <th>Intervention Runway</th>
@@ -547,7 +537,7 @@
               <span class="family-name">Windowed Assessment</span>
               <span class="family-count">22 Features</span>
             </div>
-            <p class="family-desc">Due, submitted, graded, late rates, mean/weighted scores strictly due and submitted â‰¤ Day 28.</p>
+            <p class="family-desc">Due, submitted, graded, late rates, mean/weighted scores strictly due and submitted ≤ Day 28.</p>
           </div>
 
           <div class="family-card" data-family="vle">
@@ -586,7 +576,6 @@
         <!-- Leakage Prevention Pillars -->
         <div class="leakage-pillars-grid">
           <div class="pillar-card">
-            <div class="pillar-number">01</div>
             <h4 class="pillar-title">Windowed Assessments</h4>
             <p class="pillar-text">
               Only assessments that were <strong>both due on/before Day 28</strong> AND <strong>submitted on/before Day 28</strong> are considered. No future exams or late grading leakage.
@@ -594,7 +583,6 @@
           </div>
 
           <div class="pillar-card">
-            <div class="pillar-number">02</div>
             <h4 class="pillar-title">Exclusion Ledger</h4>
             <p class="pillar-text">
               <strong>5,055 students</strong> who withdrew before day 28 are excluded from training rather than used as a predictor. Their records are logged in <code>excluded_records.csv</code>.
@@ -602,7 +590,6 @@
           </div>
 
           <div class="pillar-card">
-            <div class="pillar-number">03</div>
             <h4 class="pillar-title">Forbidden Target Guards</h4>
             <p class="pillar-text">
               <code>final_result</code> and <code>target_at_risk</code> are strictly shielded. <code>assert_no_leakage()</code> halts execution if any target column appears in features.
@@ -610,7 +597,6 @@
           </div>
 
           <div class="pillar-card">
-            <div class="pillar-number">04</div>
             <h4 class="pillar-title">Invariant Verification</h4>
             <p class="pillar-text">
               <code>test_features_are_invariant_to_post_cutoff_data</code> proves that deleting all raw data after day 28 produces 100% byte-identical feature sets.
@@ -704,10 +690,10 @@
 
       <!-- TAB 8: KNOWLEDGE TRACING -->
       <section class="tab-panel" id="panel-knowledge-tracing">
-        <div class="section-header">
+        <div class="panel-header">
           <div>
-            <h2>Computer Networks Knowledge Tracing</h2>
-            <p>Assess concept understanding through diagnostic questions and Bayesian Knowledge Tracing.</p>
+            <h2 class="section-heading">Computer Networks Knowledge Tracing</h2>
+            <p class="section-desc">Assess concept understanding through diagnostic questions and Bayesian Knowledge Tracing.</p>
           </div>
         </div>
 
