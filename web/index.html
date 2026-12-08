@@ -100,7 +100,7 @@
 
           <div class="kpi-card danger" id="kpi-at-risk">
             <div class="kpi-header">
-              <span class="kpi-title">Historical risk prevalence</span>
+              <span class="kpi-title">Historical Fail or Withdrawn</span>
             </div>
             <div class="kpi-number" id="val-at-risk-rate">44.1%</div>
             <div class="kpi-subtext" id="val-at-risk-count">12,143 students (Fail: 7,037 + Withdrawn: 5,106)</div>
@@ -116,7 +116,7 @@
 
           <div class="kpi-card accent" id="kpi-features-count">
             <div class="kpi-header">
-              <span class="kpi-title">Leakage-Free Features</span>
+              <span class="kpi-title">Day-28 predictors</span>
             </div>
             <div class="kpi-number">63</div>
             <div class="kpi-subtext">Across 4 families: Demographics, Timing, Assessment, VLE</div>
@@ -185,7 +185,7 @@
         <div class="panel-header">
           <div>
             <h2 class="section-heading">Student Risk Cohort Explorer</h2>
-            <p class="section-desc">Inspect, filter, and drill into individual student profiles across all 27,522 enrolments.</p>
+            <p class="section-desc">Explore historical OULAD outcomes across 27,522 enrolments. Open an enrolment to view its separate day-28 predictions.</p>
           </div>
           <div class="panel-actions">
             <button class="btn btn-secondary" id="btn-export-cohort">&#128229; Export View (CSV)</button>
@@ -225,11 +225,11 @@
           </div>
 
           <div class="filter-group">
-            <label for="filter-risk">Risk Status</label>
+            <label for="filter-risk">Historical outcome</label>
             <select id="filter-risk">
               <option value="all">All Cohorts</option>
-              <option value="at_risk">&#9888;&#65039; At-Risk Only (Fail / Withdrawn)</option>
-              <option value="safe">&#9989; On-Track Only (Pass / Distinction)</option>
+              <option value="at_risk">Fail / Withdrawn</option>
+              <option value="safe">Pass / Distinction</option>
             </select>
           </div>
 
@@ -237,7 +237,7 @@
             <label for="filter-sort">Sort By</label>
             <select id="filter-sort">
               <option value="id_student">Student ID</option>
-              <option value="target_at_risk">Risk Status (High to Low)</option>
+              <option value="target_at_risk">Historical outcome group</option>
               <option value="mean_score">Day 28 Mean Score</option>
               <option value="vle_clicks_total">Total VLE Clicks</option>
               <option value="vle_days_since_last_activity">Days Inactive</option>
@@ -266,7 +266,7 @@
                   <th>Active Days</th>
                   <th>Days Inactive</th>
                   <th>Late Subs</th>
-                  <th>Risk Status</th>
+                  <th>Final OULAD outcome</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -298,8 +298,7 @@
           <div>
             <h2 class="section-heading">Interactive What-If Early Intervention Simulator</h2>
             <p class="section-desc">
-              Adjust early behavioral indicators up to day 28 to observe real-time risk trajectory changes 
-              and generate targeted Socratic coaching strategies.
+              Explore how day-28 inputs affect an illustrative rule-based estimate. The simulator does not run either trained model.
             </p>
           </div>
         </div>
@@ -308,7 +307,7 @@
           <!-- Controls Column -->
           <div class="glass-card sim-controls-card">
             <h3 class="card-title">Early Warning Levers (Day ≤ 28)</h3>
-            <p class="card-subtitle">Test how engagement & coursework timeliness shift risk probabilities</p>
+            <p class="card-subtitle">Adjust engagement and coursework inputs to see how the rules respond.</p>
 
             <div class="slider-group">
               <div class="slider-header">
@@ -316,7 +315,7 @@
                 <span class="slider-val" id="val-sim-clicks">350</span>
               </div>
               <input type="range" id="sim-clicks" min="0" max="1500" step="10" value="350">
-              <span class="slider-hint">Cohort Avg: ~390 clicks. &lt;100 clicks drastically raises risk.</span>
+              <span class="slider-hint">The rule adds most risk below 80 clicks and reduces it above 600.</span>
             </div>
 
             <div class="slider-group">
@@ -339,11 +338,11 @@
 
             <div class="slider-group">
               <div class="slider-header">
-                <label for="sim-score">First Assessment Score (0–100)</label>
+                <label for="sim-score">Mean Coursework Score (0–100)</label>
                 <span class="slider-val" id="val-sim-score">68</span>
               </div>
               <input type="range" id="sim-score" min="0" max="100" step="1" value="68">
-              <span class="slider-hint">Pass threshold is 40. Scores &gt;75 provide strong protection.</span>
+              <span class="slider-hint">The rule adds risk below 55 and reduces it at 75 or higher.</span>
             </div>
 
             <div class="slider-group">
@@ -352,7 +351,7 @@
                 <span class="slider-val" id="val-sim-submission-rate">100%</span>
               </div>
               <input type="range" id="sim-submission-rate" min="0" max="1" step="0.1" value="1.0">
-              <span class="slider-hint">Missing a due assessment before day 28 is the #1 single risk driver.</span>
+              <span class="slider-hint">The rule adds risk below 50% submitted and reduces it at 100%.</span>
             </div>
 
             <div class="slider-group">
@@ -379,15 +378,15 @@
             <!-- Risk Gauge Card -->
             <div class="glass-card sim-gauge-card">
               <div class="card-header">
-                <h3 class="card-title">Predicted Risk Probability</h3>
-                <span class="badge" id="sim-tier-badge">Low Risk</span>
+                <h3 class="card-title">Illustrative risk estimate</h3>
+                <span class="badge" id="sim-tier-badge">Calculating…</span>
               </div>
 
               <div class="gauge-display">
                 <div class="gauge-circle" id="sim-gauge-circle">
                   <div class="gauge-inner">
-                    <span class="gauge-percent" id="sim-risk-percent">28.4%</span>
-                    <span class="gauge-label">Risk Probability</span>
+                    <span class="gauge-percent" id="sim-risk-percent">—</span>
+                    <span class="gauge-label">Rule-based score</span>
                   </div>
                 </div>
               </div>
@@ -395,7 +394,7 @@
               <div class="sim-advice-box" id="sim-advice-box">
                 <h4 class="advice-heading">Advisory Assessment</h4>
                 <p class="advice-content" id="sim-advice-content">
-                  Student demonstrates strong platform presence and timely submission habits. Standard monitoring recommended.
+                  Calculating the estimate…
                 </p>
               </div>
 
@@ -503,7 +502,7 @@
           <div>
             <h2 class="section-heading">Feature Catalog & Architecture</h2>
             <p class="section-desc">
-              Authoritative dictionary of all 63 leakage-free predictors structured into 4 distinct families.
+              The day-28 tabular model’s 63 predictors, grouped as recorded in the feature manifest.
             </p>
           </div>
           <div class="search-features-wrapper">
@@ -513,40 +512,40 @@
 
         <!-- Feature Families Summary Grid -->
         <div class="feature-families-grid">
-          <div class="family-card" data-family="demographics">
+          <div class="family-card" data-family="static">
             <div class="family-icon">&#128100;</div>
             <div class="family-info">
-              <span class="family-name">Static Demographics</span>
-              <span class="family-count">9 Features</span>
+              <span class="family-name">Enrolment attributes</span>
+              <span class="family-count"></span>
             </div>
-            <p class="family-desc">Fixed attributes known upon enrolment: gender, region, education, IMD deprivation band, age, disability.</p>
+            <p class="family-desc">Demographics, missingness, prior attempts and studied credits.</p>
           </div>
 
           <div class="family-card" data-family="registration">
             <div class="family-icon">&#128197;</div>
             <div class="family-info">
-              <span class="family-name">Registration Timing</span>
-              <span class="family-count">5 Features</span>
+              <span class="family-name">Registration &amp; course timing</span>
+              <span class="family-count"></span>
             </div>
-            <p class="family-desc">Registration days before course start, late registrations after Day 0, elapsed tenure at cutoff.</p>
+            <p class="family-desc">Registration dates, time registered, and scheduled days remaining at cutoff.</p>
           </div>
 
           <div class="family-card" data-family="assessment">
             <div class="family-icon">&#128214;</div>
             <div class="family-info">
               <span class="family-name">Windowed Assessment</span>
-              <span class="family-count">22 Features</span>
+              <span class="family-count"></span>
             </div>
-            <p class="family-desc">Due, submitted, graded, late rates, mean/weighted scores strictly due and submitted ≤ Day 28.</p>
+            <p class="family-desc">Due work, submissions, lateness and recorded scores for eligible work.</p>
           </div>
 
           <div class="family-card" data-family="vle">
             <div class="family-icon">&#128187;</div>
             <div class="family-info">
-              <span class="family-name">VLE Engagement & Velocity</span>
-              <span class="family-count">22 Features</span>
+              <span class="family-name">VLE engagement</span>
+              <span class="family-count"></span>
             </div>
-            <p class="family-desc">Total clicks, active days, click slopes, forum/content breakdown, 7-day velocity and pre-course clicks.</p>
+            <p class="family-desc">Click totals, activity patterns, resource categories and four complete course weeks.</p>
           </div>
         </div>
 
@@ -566,9 +565,9 @@
       <section class="tab-panel" id="panel-audit">
         <div class="panel-header">
           <div>
-            <h2 class="section-heading">Data Quality Report & Integrity Verification</h2>
+            <h2 class="section-heading">Pipeline audit &amp; model evaluation</h2>
             <p class="section-desc">
-              All numbers computed from actual raw OULAD records. 0 leakage, 7/7 verification checks passed.
+              Saved OULAD preprocessing checks and evaluation results for the 2014J holdout.
             </p>
           </div>
         </div>
@@ -578,7 +577,7 @@
           <div class="pillar-card">
             <h4 class="pillar-title">Windowed Assessments</h4>
             <p class="pillar-text">
-              Only assessments that were <strong>both due on/before Day 28</strong> AND <strong>submitted on/before Day 28</strong> are considered. No future exams or late grading leakage.
+              Assessments must be both due and submitted by day 28. OULAD has no grade-release timestamps, so recorded scores on eligible submissions are treated as available at the cutoff.
             </p>
           </div>
 
@@ -599,10 +598,36 @@
           <div class="pillar-card">
             <h4 class="pillar-title">Invariant Verification</h4>
             <p class="pillar-text">
-              <code>test_features_are_invariant_to_post_cutoff_data</code> proves that deleting all raw data after day 28 produces 100% byte-identical feature sets.
+              The cutoff regression test checks that removing post-cutoff records leaves its tested day-28 features unchanged.
             </p>
           </div>
         </div>
+
+        <section class="glass-card section-card" aria-labelledby="model-evaluation-heading">
+          <header class="card-header">
+            <div>
+              <h3 class="card-title" id="model-evaluation-heading">Held-out model results</h3>
+              <p class="card-subtitle" id="model-evaluation-summary" role="status">Loading saved evaluation reports…</p>
+            </div>
+          </header>
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Scrollable model evaluation results" id="model-evaluation-table" hidden>
+            <table class="data-table model-evaluation-table" aria-labelledby="model-evaluation-heading">
+              <thead>
+                <tr>
+                  <th scope="col">Model artifact</th>
+                  <th scope="col">Evaluation threshold</th>
+                  <th scope="col">Accuracy</th>
+                  <th scope="col">F1</th>
+                  <th scope="col">ROC AUC</th>
+                  <th scope="col">Average precision</th>
+                </tr>
+              </thead>
+              <tbody id="model-evaluation-rows"></tbody>
+            </table>
+          </div>
+          <p class="model-evaluation-note">Serving tiers and thresholds appear with each prediction. These values describe the saved OULAD holdout. Accuracy uses the stated threshold, while ROC AUC and average precision summarize ranking quality.</p>
+          <p class="model-evaluation-note">The same student can appear in different presentations. Independent probability calibration and external validation on VTU students have not been established.</p>
+        </section>
 
         <!-- Generated Figures Gallery -->
         <div class="glass-card figures-gallery-card">

@@ -1726,6 +1726,33 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 .table-responsive { scrollbar-color: #a9bad1 var(--page-bg); }
 .table-responsive:focus-visible { outline-offset: -3px; }
+.model-evaluation-table tbody th {
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: left;
+}
+.model-evaluation-table code {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.model-evaluation-note {
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.drawer-model-card {
+  padding: 16px 18px;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow-wrap: anywhere;
+}
+.drawer-model-score { margin: 8px 0; font-weight: 700; color: var(--text-primary); }
+.drawer-model-note { margin-top: 6px; color: var(--text-secondary); font-size: 13px; }
 .figure-item { min-width: 0; }
 .pillar-text code { overflow-wrap: anywhere; }
 .badge.warning {

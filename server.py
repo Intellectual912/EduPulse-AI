@@ -10,7 +10,7 @@ from typing import Annotated, Optional, Dict, Any, List
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, StrictInt
+from pydantic import BaseModel, Field, StrictInt
 
 from src import cn_diagnostic_service
 
@@ -21,6 +21,9 @@ REPORTS_DIR = os.path.join(BASE_DIR, "reports")
 FIGURES_DIR = os.path.join(REPORTS_DIR, "figures")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 MODEL_PATH = os.path.join(BASE_DIR, "models", "risk_classifier.joblib")
+COMPARISON_XGBOOST_ARTIFACT = "xgboost_comparison_model.joblib"
+RISK_TIER_BOUNDARIES = {"moderate": 25, "elevated": 45, "critical": 70}
+LSTM_CLASSIFICATION_THRESHOLD = 0.50
 MODEL_CACHE = None
 LSTM_MODEL_PATH = os.path.join(
     BASE_DIR, "models", "lstm_risk_classifier.pt"
@@ -147,7 +150,7 @@ class SimulationInput(BaseModel):
     mean_score: float = 65.0
     late_submission_rate: float = 0.0
     num_of_prev_attempts: int = 0
-    studied_credits: int = 60
+    studied_credits: int = Field(default=60, description="Legacy input accepted for compatibility. The simulator does not use it.")
 class RAGQuestionInput(BaseModel):
     question: str
     subject: Optional[str] = None
@@ -222,12 +225,12 @@ def get_overview():
             "risk_rate": round((risk_cnt / count) * 100, 1)
         })
 
-    # Feature family counts
+    groups = DATA.get("manifest", {}).get("feature_groups", {})
     feature_families = {
-        "Demographic Attributes": 9,
-        "Registration Timing": 5,
-        "Windowed Assessments": 22,
-        "VLE Engagement & Velocity": 22
+        "Demographic Attributes": len(groups.get("static", [])),
+        "Registration Timing": len(groups.get("registration", [])),
+        "Windowed Assessments": len(groups.get("assessment", [])),
+        "VLE Engagement & Velocity": len(groups.get("vle", [])),
     }
 
     # Comparative Averages (Safe vs At-Risk)
@@ -566,6 +569,56 @@ def get_cutoff_diagnostics():
 def get_features():
     manifest = DATA.get("manifest", {})
     return manifest
+
+
+@app.get("/api/model-evaluation")
+def get_model_evaluation():
+    """Present aggregate held-out evidence with explicit artifact provenance."""
+    def read_report(filename):
+        with open(os.path.join(REPORTS_DIR, filename), encoding="utf-8") as file:
+            return json.load(file)
+
+    metric_keys = ("accuracy", "balanced_accuracy", "precision", "recall", "f1",
+                   "roc_auc", "average_precision", "confusion_matrix")
+    try:
+        serving_file = "risk_model_metrics.json"
+        comparison_file = "xgboost_comparison_metrics.json"
+        lstm_file = "lstm_model_metrics.json"
+        final_file = "final_test_evaluation.json"
+        serving = read_report(serving_file)
+        comparison = read_report(comparison_file)
+        lstm = read_report(lstm_file)
+        final = read_report(final_file)
+        lstm_artifact = os.path.basename(LSTM_MODEL_PATH)
+        rows = [
+            ("Serving XGBoost", os.path.basename(MODEL_PATH), serving["threshold"],
+             "Reference", serving_file, serving),
+            ("Offline comparison XGBoost", COMPARISON_XGBOOST_ARTIFACT, 0.50,
+             "Reference", comparison_file, comparison["test_metrics"]),
+            ("Weekly LSTM", lstm_artifact, lstm["classification_threshold"],
+             "Reference", lstm_file, lstm["test_metrics"]),
+            ("Offline comparison XGBoost", COMPARISON_XGBOOST_ARTIFACT, final["thresholds"]["XGBoost"],
+             "Validation-selected", final_file, final["models"]["XGBoost"]),
+            ("Weekly LSTM", lstm_artifact, final["thresholds"]["LSTM"],
+             "Validation-selected", final_file, final["models"]["LSTM"]),
+        ]
+        return {
+            "dataset": final["dataset"],
+            "test_presentation": final["test_presentation"],
+            "test_enrolments": final["test_students"],
+            "positive_class": final["positive_class"],
+            "threshold_selection_presentation": final["threshold_selection_presentation"],
+            "evaluations": [
+                {"model": name, "model_artifact": artifact, "threshold": threshold,
+                 "threshold_basis": basis, "report": filename,
+                 **{key: metrics[key] for key in metric_keys}}
+                for name, artifact, threshold, basis, filename, metrics in rows
+            ],
+        }
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=503, detail="Saved model evaluation reports are unavailable.") from exc
+
+
 @app.get("/api/model-predict/{id_student}")
 def predict_saved_student(
     id_student: int,
@@ -621,11 +674,11 @@ def predict_saved_student(
 
     risk_percent = round(probability * 100, 1)
 
-    if risk_percent >= 70:
+    if risk_percent >= RISK_TIER_BOUNDARIES["critical"]:
         tier = "Critical Risk"
-    elif risk_percent >= 45:
+    elif risk_percent >= RISK_TIER_BOUNDARIES["elevated"]:
         tier = "Elevated Risk"
-    elif risk_percent >= 25:
+    elif risk_percent >= RISK_TIER_BOUNDARIES["moderate"]:
         tier = "Moderate Risk"
     else:
         tier = "Low Risk"
@@ -635,8 +688,10 @@ def predict_saved_student(
         "code_module": enrolment["code_module"].iat[0],
         "code_presentation": enrolment["code_presentation"].iat[0],
         "model": "Trained XGBoost pipeline",
+        "model_artifact": os.path.basename(MODEL_PATH),
         "risk_probability": risk_percent,
         "risk_tier": tier,
+        "risk_tier_boundaries_percent": RISK_TIER_BOUNDARIES,
         "prediction_source": "Saved model using day-28 OULAD features",
         "target_definition": "Final course outcome is Fail or Withdrawn",
         "limitation": (
@@ -694,18 +749,19 @@ def predict_lstm_student(
         )
 
     risk_percent = round(probability * 100, 1)
-    is_at_risk = probability >= 0.5
+    is_at_risk = probability >= LSTM_CLASSIFICATION_THRESHOLD
 
     return {
         "id_student": id_student,
         "code_module": enrolment["code_module"].iat[0],
         "code_presentation": enrolment["code_presentation"].iat[0],
         "model": "Trained Weekly LSTM",
+        "model_artifact": os.path.basename(LSTM_MODEL_PATH),
         "risk_probability": risk_percent,
         "risk_tier": (
             "At Risk" if is_at_risk else "On Track"
         ),
-        "classification_threshold": 0.5,
+        "classification_threshold": LSTM_CLASSIFICATION_THRESHOLD,
         "prediction_source": (
             "Saved LSTM model using four weeks of OULAD activity sequences"
         ),
@@ -718,8 +774,7 @@ def predict_lstm_student(
 
 @app.post("/api/simulate")
 def simulate_risk(inp: SimulationInput):
-    # Calibrated empirical logistic risk model based on OULAD Day 28 features
-    # Log-odds baseline for prevalence ~ 0.441 -> log(0.441/0.559) = -0.237
+    # Illustrative rules anchored to the OULAD cohort base rate.
     log_odds = -0.237
 
     # VLE clicks effect (strong negative)
@@ -771,15 +826,15 @@ def simulate_risk(inp: SimulationInput):
     prob = 1.0 / (1.0 + np.exp(-log_odds))
     prob_pct = round(float(prob) * 100, 1)
 
-    if prob_pct >= 70:
+    if prob_pct >= RISK_TIER_BOUNDARIES["critical"]:
         tier = "Critical Risk"
         badge_color = "red"
-        advice = "Immediate proactive outreach required. High probability of withdrawal or failure without hands-on intervention."
-    elif prob_pct >= 45:
+        advice = "These inputs trigger the highest illustrative risk tier. Consider a prompt tutor check-in."
+    elif prob_pct >= RISK_TIER_BOUNDARIES["elevated"]:
         tier = "Elevated Risk"
         badge_color = "amber"
         advice = "Student is showing warning signs in coursework pacing or study frequency. Recommend automated tutor nudge."
-    elif prob_pct >= 25:
+    elif prob_pct >= RISK_TIER_BOUNDARIES["moderate"]:
         tier = "Moderate Risk"
         badge_color = "blue"
         advice = "Student is generally keeping up but monitoring is recommended around upcoming assignment deadlines."
@@ -791,6 +846,7 @@ def simulate_risk(inp: SimulationInput):
     return {
         "risk_probability": prob_pct,
         "risk_tier": tier,
+        "estimate_type": "illustrative_rule_based",
         "badge_color": badge_color,
         "advisory_recommendation": advice,
         "key_factors": [

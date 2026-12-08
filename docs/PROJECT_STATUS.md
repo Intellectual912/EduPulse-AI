@@ -10,7 +10,7 @@
 - Windows Store Python 3.12.10 x64. All 17 runtime imports match their pins, pytest 9.0.3 imports, and `pip check` passed. Use narrowly scoped execution approval where the Windows sandbox blocks the interpreter.
 - The original `tests/` suite passed **48/48** in **10.75 seconds**. The audit's estimate of 49 included a parametrization decorator as a test function.
 - Actual local Uvicorn startup, dashboard assets, core API routes, day-28 cohort and feature data, rule-based simulator, both saved prediction models, and CN Modules 1 and 2 were verified. Module 1 was exercised through answer and mastery reporting. Module 2 verification covered session creation.
-- The RAG index is locally readable with 5,287 chunks and 384-dimensional embeddings. End-to-end retrieval, external generation and fallback, visual browser behavior, and deployment reproducibility still require verification.
+- The RAG index is locally readable with 5,287 chunks and 384-dimensional embeddings. Offline retrieval, mocked provider behavior, and local browser displays have been verified in subsequent checkpoints. Live provider fallback and current Render reproducibility remain open.
 
 ## Development checkpoint
 
@@ -23,7 +23,8 @@
 - **Saved Knowledge Tracing checkpoint** `e445b0db7148b661864cc42a98cd359caa894659` on `dev/edupulse-stabilization`, with message `Strengthen diagnostic session scope and prerequisite reporting`.
 - **Saved five-module CN code checkpoint** `c4d8e112eb4fdf556ceb1cd475b5d1775633ad6c` on `dev/edupulse-stabilization`, with message `Expand Computer Networks diagnostic coverage across five modules`. The Git commit contains application code, tests, and documentation. The expanded banks are preserved separately in the ignored private checkpoint.
 - **Saved session-guided coaching checkpoint** `74911e185a62f5c6df7e3c45208d9522c7d30b22` on `dev/edupulse-stabilization`, with message `Integrate mastery-driven study recommendations with Textbook AI`.
-- **Current task** RAG citation metadata validation, source inventory, and the offline retrieval benchmark are implemented and verified locally. These changes remain uncommitted for review. The faculty-facing deployment is unchanged.
+- **Saved RAG grounding checkpoint** `2a7bc62efe4fdc7d25c14eff70e0a787f59741fb` on `dev/edupulse-stabilization`, with message `Evaluate RAG retrieval and strengthen citation grounding`. It includes the benchmark and source metadata checks.
+- **Current task** Model reporting, feature metadata, and simulator labeling are implemented and verified locally. The ML reporting changes remain uncommitted for review. The faculty-facing deployment is unchanged.
 
 ## Deployment resource inventory
 
@@ -112,6 +113,15 @@ These are the historically reported settings. The current hosted revision, setti
 - Citation checks distinguish matching metadata, unmatched markers, and missing markers. Incorrect citations stay visible and are never substituted. Retrieved references are displayed separately. A metadata match does not establish claim support. Provider abstention on live questions remains unverified.
 - The full suite passed **128/128 pytest cases in 16.61 seconds**, all **16 Node regressions**, and JavaScript syntax checking. **11 mocked-provider localhost API smoke checks** passed. Headless Chrome verified seven citation and availability states at **1440 × 1000** and **390 × 844**, with active Markdown sanitization, unchanged reference page metadata, and no horizontal overflow. Chrome and the loopback server were stopped.
 
+## Model reporting and inference verification
+
+- Independent local inference with the three saved artifacts reproduced every scalar metric and confusion cell in the seven saved validation and test rows, plus all 14 validation threshold-sweep rows. The tabular and sequential files matched on all 27,522 enrolment keys and targets. The 2014J holdout contains 9,211 enrolments across 8,862 students. Of those students, 1,257 also occur in serving XGBoost training, 764 in comparison-model training, and 551 in the validation split. [Artifact identities, exact metrics, and confusion counts](PROJECT_CONTEXT.md#model-artifacts-and-saved-results).
+- Both prediction APIs retain their legacy fields and add the serving artifact filename. The drawer shows separate XGBoost and Weekly LSTM scores alongside the historical outcome and the score criteria. Serving XGBoost tiers rounded one-decimal percent scores at 25%, 45%, and 70%. Serving LSTM uses the unrounded score at 50%. Pipeline Audit uses `GET /api/model-evaluation` to label 2014J results by artifact and threshold, including the offline 40% comparison XGBoost and 45% LSTM cutoffs selected on 2014B. ROC AUC and average precision summarize ranking. Accuracy uses the stated evaluation threshold.
+- The Feature Catalog and Overview account for all **63 predictors** across 9 enrolment attributes, 6 registration and course-timing inputs, 22 assessment inputs, and 26 VLE inputs. The five metadata additions cover scheduled days remaining and four weekly click totals. The predictor names, order, values, and model inputs were preserved. The simulator shows seven effective controls and identifies the result as an illustrative rule-based score. The legacy `studied_credits` field remains accepted and has no effect.
+- **139/139 pytest cases in 17.64 seconds**, **18/18 Node regressions**, JavaScript syntax checking, and **21 localhost API checks** passed with exit code **0**. The existing artifacts returned unchanged scores for `6516 / AAA / 2014J` (18.6% Low Risk and 46.6% On Track), `80329 / CCC / 2014J` (90.7% Critical Risk and 59.2% At Risk), and `80329 / DDD / 2014J` (46.4% Elevated Risk and 34.7% On Track). Ambiguous identities returned HTTP 409 and invalid enrolment combinations returned HTTP 404.
+- Headless Chrome at **1440 × 1000** and **390 × 844** exercised all three drawer examples, the 63-feature catalog and its search, the five held-out rows, and the simulator controls. The document had no horizontal overflow. The browser and loopback server were stopped. No external AI provider requests were made.
+- OULAD lacks grade-release timestamps, so eligible recorded scores are treated as available at cutoff. The chronological split permits repeated student IDs across presentations. Independent calibration, subgroup validity, and external validation with VTU students remain unestablished.
+
 ## Roadmap
 
 | Priority | Work |
@@ -120,10 +130,10 @@ These are the historically reported settings. The current hosted revision, setti
 | 2 | Confirm rights and a private provisioning route for the CN banks, then compare current Render settings with the documented expectations and verify the approved deployment. Review student-level data access and textbook redistribution permissions before broader exposure. |
 | 3 | Review the saved unified UI on the faculty demonstration display. Broaden the RAG benchmark and assess claim-to-passage support and live provider abstention separately. |
 | 4 | The Sections menu and all eight sections passed the local Chrome mobile walkthrough. Confirm the demonstration layout in the intended browser and display setup. |
-| 5 | Align model reporting and product labels. Preserve serving versus offline model identity and threshold distinctions, label historical outcomes separately, and document calibration, subgroup evidence, and VTU validation gaps. |
+| 5 | Model reporting and product labels are aligned and verified locally. When permitted data are available, assess grade-release availability, performance for previously unseen students, probability calibration, and transfer to a VTU cohort. |
 | 6 | Review the five-module draft and study prompts with faculty. Validate concept and prerequisite mappings and plan practical assessment and piloting. Persistent tutoring and TOC/IR scope remain separate work. |
 | 7 | Prepare final academic deliverables for the 18 December 2026 demonstration. Reconcile the README with the application, cite the exact saved metrics, document limitations and data permissions, and rehearse the faculty demonstration. |
 
-**Recommended next development task** Have faculty review claim-to-passage support for a held-out set of representative CN and TOC questions, including comparisons and evidence gaps.
+**Recommended next development task** Review the 18 December demonstration materials against the reproduced metrics and serving rules so the application, slides, and academic report make the same claims.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.

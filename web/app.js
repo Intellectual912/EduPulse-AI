@@ -32,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSimulator();
   initCutoffs();
   initFeatures();
+  initModelEvaluation();
   initTextbookAI();
   initKnowledgeTracing();
   initModal();
@@ -499,9 +500,7 @@ function renderStudentsTable(students) {
     const isRisk = s.target_at_risk === 1;
     const scoreStr = (s.mean_score !== null && s.mean_score !== undefined) ? `${s.mean_score} / 100` : '<span style="color: var(--text-muted);">None due</span>';
     const inactiveStr = (s.vle_days_since_last_activity !== null && s.vle_days_since_last_activity !== undefined) ? `${s.vle_days_since_last_activity}d ago` : 'Never';
-    const riskPill = isRisk
-      ? `<span class="risk-pill at-risk">At risk · ${s.final_result}</span>`
-      : `<span class="risk-pill safe">On track · ${s.final_result}</span>`;
+    const riskPill = `<span class="risk-pill ${isRisk ? 'at-risk' : 'safe'}">${s.final_result}</span>`;
 
     return `
       <tr>
@@ -765,20 +764,38 @@ function renderCutoffCards(cards) {
 /* ==========================================================================
    Tab 5: Feature Catalog
    ========================================================================== */
+const featureFamilyLabels = {
+  static: 'Enrolment attributes',
+  registration: 'Registration & course timing',
+  assessment: 'Windowed assessment',
+  vle: 'VLE engagement',
+};
+
 async function initFeatures() {
   try {
     const res = await fetch(`${API_BASE}/api/features`);
     if (!res.ok) throw new Error('Failed to load features');
     const data = await res.json();
 
-    const featureCols = data.feature_columns || [];
-    renderFeaturesList(featureCols);
+    const familyByFeature = new Map();
+    for (const [family, columns] of Object.entries(data.feature_groups || {})) {
+      for (const column of columns) familyByFeature.set(column, featureFamilyLabels[family] || family);
+      const count = document.querySelector(`[data-family="${family}"] .family-count`);
+      if (count) count.textContent = `${columns.length} ${columns.length === 1 ? 'predictor' : 'predictors'}`;
+    }
+    const features = (data.feature_columns || []).map(name => ({
+      name,
+      family: familyByFeature.get(name) || 'Uncategorised',
+      description: data.feature_descriptions?.[name] || 'Description unavailable.',
+    }));
+    renderFeaturesList(features);
 
     const searchInput = document.getElementById('search-features-input');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase();
-        const filtered = featureCols.filter(col => col.toLowerCase().includes(query));
+        const filtered = features.filter(feature =>
+          [feature.name, feature.family].some(value => value.toLowerCase().includes(query)));
         renderFeaturesList(filtered);
       });
     }
@@ -799,28 +816,64 @@ function renderFeaturesList(features) {
     return;
   }
 
-  // Feature family classifier helper
-  function getFeatureFamily(name) {
-    if (name.startsWith('vle_') || name === 'has_vle_activity') return 'VLE Activity';
-    if (name.startsWith('assessment_') || name.startsWith('n_assessments_') || name.includes('score') || name.includes('submission')) return 'Assessment';
-    if (name.includes('registration') || name.includes('registered')) return 'Registration';
-    return 'Demographic';
-  }
+  container.replaceChildren(...features.map(feature => {
+    const card = document.createElement('div');
+    card.className = 'feature-item-card';
+    const header = document.createElement('div');
+    header.className = 'feature-item-header';
+    const name = document.createElement('span');
+    name.className = 'feature-name';
+    name.textContent = feature.name;
+    const family = document.createElement('span');
+    family.className = 'feature-badge';
+    family.textContent = feature.family;
+    const description = document.createElement('div');
+    description.className = 'feature-desc';
+    description.textContent = feature.description;
+    header.append(name, family);
+    card.append(header, description);
+    return card;
+  }));
+}
 
-  container.innerHTML = features.map(col => {
-    const family = getFeatureFamily(col);
-    return `
-      <div class="feature-item-card">
-        <div class="feature-item-header">
-          <span class="feature-name">${col}</span>
-          <span class="feature-badge">${family}</span>
-        </div>
-        <div class="feature-desc">
-          Strictly windowed to &le; day 28. Leakage verified.
-        </div>
-      </div>
-    `;
-  }).join('');
+async function initModelEvaluation() {
+  const summary = document.getElementById('model-evaluation-summary');
+  const table = document.getElementById('model-evaluation-table');
+  const tbody = document.getElementById('model-evaluation-rows');
+  if (!summary || !table || !tbody) return;
+
+  try {
+    const response = await fetch(`${API_BASE}/api/model-evaluation`);
+    if (!response.ok) throw new Error('Saved model evaluation reports are unavailable.');
+    const data = await response.json();
+    summary.textContent = `${data.dataset} ${data.test_presentation} holdout · ${data.test_enrolments.toLocaleString()} enrolments · Positive class ${data.positive_class}. Threshold selection used ${data.threshold_selection_presentation}.`;
+
+    tbody.replaceChildren(...data.evaluations.map(item => {
+      const row = document.createElement('tr');
+      const model = document.createElement('th');
+      model.scope = 'row';
+      model.textContent = item.model;
+      const artifact = document.createElement('code');
+      artifact.textContent = item.model_artifact;
+      model.append(artifact);
+      row.append(model);
+      for (const value of [
+        `${Math.round(item.threshold * 100)}% · ${item.threshold_basis}`,
+        `${(item.accuracy * 100).toFixed(2)}%`,
+        item.f1.toFixed(3),
+        item.roc_auc.toFixed(3),
+        item.average_precision.toFixed(3),
+      ]) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(cell);
+      }
+      return row;
+    }));
+    table.hidden = false;
+  } catch (error) {
+    summary.textContent = error.message;
+  }
 }
 
 /* ==========================================================================
@@ -856,35 +909,49 @@ function closeModal() {
   drawerTrigger = null;
 }
 
-function renderModelPrediction(data) {
+function renderModelPrediction(data, isLstm = false) {
   const bodyEl = document.getElementById('modal-drawer-body');
   if (!bodyEl) return;
 
   const section = document.createElement('section');
-  section.id = 'model-prediction-section';
-  section.style.cssText =
-    'margin-top: 20px; padding: 18px; border: 1px solid var(--brand-cyan); border-radius: 12px;';
+  section.id = isLstm ? 'lstm-prediction-section' : 'model-prediction-section';
+  section.className = 'drawer-model-card';
+  const title = document.createElement('h3');
+  title.className = 'drawer-section-title';
+  title.textContent = isLstm ? 'Weekly LSTM prediction' : 'Serving tabular XGBoost prediction';
+  section.append(title);
+  if (data.model_artifact) {
+    const artifact = document.createElement('code');
+    artifact.textContent = data.model_artifact;
+    section.append(artifact);
+  }
 
-  section.innerHTML = `
-    <h3 class="drawer-section-title">Trained XGBoost Model Prediction</h3>
-    <p>
-      <strong>Predicted risk:</strong>
-      ${Number(data.risk_probability).toFixed(1)}%
-    </p>
-    <p>
-      <strong>Risk tier:</strong>
-      ${data.risk_tier}
-    </p>
-    <p style="font-size: 12px; color: var(--text-secondary);">
-      ${data.prediction_source}
-    </p>
-    <p style="font-size: 12px; color: var(--text-secondary);">
-      Limitation: ${data.limitation}
-    </p>
-  `;
+  const result = document.createElement('p');
+  result.className = 'drawer-model-score';
+  result.textContent = `Model risk score ${Number(data.risk_probability).toFixed(1)}% · ${data.risk_tier}`;
+  section.append(result);
+
+  const boundaries = data.risk_tier_boundaries_percent;
+  let criteria;
+  if (isLstm && Number.isFinite(data.classification_threshold)) {
+    criteria = `At Risk at an unrounded score of ${Math.round(data.classification_threshold * 100)}% or higher.`;
+  } else if (!isLstm && boundaries) {
+    criteria = `Rounded score tiers · Low <${boundaries.moderate}%, Moderate ${boundaries.moderate}–<${boundaries.elevated}%, Elevated ${boundaries.elevated}–<${boundaries.critical}%, Critical ≥${boundaries.critical}%.`;
+  }
+  for (const text of [
+    isLstm ? 'Four weekly activity steps with 13 inputs per step.' : '63 tabular predictors at the day-28 cutoff.',
+    criteria,
+    'Scores have no independent probability calibration or validation on VTU students.',
+  ]) {
+    if (!text) continue;
+    const detail = document.createElement('p');
+    detail.className = 'drawer-model-note';
+    detail.textContent = text;
+    section.append(detail);
+  }
 
   // Replace an older prediction if the same modal is reused.
-  document.getElementById('model-prediction-section')?.remove();
+  document.getElementById(section.id)?.remove();
   bodyEl.appendChild(section);
 }
 
@@ -961,47 +1028,7 @@ async function openStudentModal({ id_student: studentId, code_module, code_prese
         );
       }
 
-      const bodyEl = document.getElementById('modal-drawer-body');
-
-      if (bodyEl) {
-        document.getElementById('lstm-prediction-section')?.remove();
-
-        const section = document.createElement('section');
-        section.id = 'lstm-prediction-section';
-        section.style.cssText =
-          'margin-top: 20px; padding: 18px; border: 1px solid var(--brand-blue); border-radius: 12px;';
-
-        const heading = document.createElement('h3');
-        heading.className = 'drawer-section-title';
-        heading.textContent = 'Trained Weekly LSTM Model Prediction';
-
-        const probability = document.createElement('p');
-        probability.textContent =
-          `Predicted risk: ${Number(lstmData.risk_probability).toFixed(1)}%`;
-
-        const tier = document.createElement('p');
-        tier.textContent = `Risk classification: ${lstmData.risk_tier}`;
-
-        const source = document.createElement('p');
-        source.style.cssText =
-          'font-size: 12px; color: var(--text-secondary);';
-        source.textContent = lstmData.prediction_source;
-
-        const limitation = document.createElement('p');
-        limitation.style.cssText =
-          'font-size: 12px; color: var(--text-secondary);';
-        limitation.textContent = `Limitation: ${lstmData.limitation}`;
-
-        section.append(
-          heading,
-          probability,
-          tier,
-          source,
-          limitation
-        );
-
-        bodyEl.appendChild(section);
-      }
+      renderModelPrediction(lstmData, true);
     } catch (lstmError) {
       if (signal.aborted) return;
       console.error('LSTM prediction error:', lstmError);
@@ -1027,9 +1054,7 @@ function renderStudentDetail(data) {
   const bodyEl = document.getElementById('modal-drawer-body');
 
   const isRisk = p.is_at_risk;
-  const statusPill = isRisk
-    ? `<span class="risk-pill at-risk">⚠️ At-Risk (${p.final_outcome})</span>`
-    : `<span class="risk-pill safe">SAFE On-Track (${p.final_outcome})</span>`;
+  const statusPill = `<span class="risk-pill ${isRisk ? 'at-risk' : 'safe'}">Historical outcome · ${p.final_outcome}</span>`;
 
   if (metaTagsEl) {
     metaTagsEl.innerHTML = `
@@ -1129,7 +1154,7 @@ function renderStudentDetail(data) {
 
     <!-- Risk Drivers & Positive Signals -->
     <div>
-      <h3 class="drawer-section-title">Empirical Risk Diagnostics</h3>
+      <h3 class="drawer-section-title">Rule-based signals at day 28</h3>
       ${p.risk_drivers.length > 0 ? `
         <div style="margin-bottom: 12px;">
           <span style="font-size: 11px; text-transform: uppercase; color: var(--accent-rose); font-weight: 700; letter-spacing: 0.5px;">Key Risk Drivers:</span>

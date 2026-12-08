@@ -140,7 +140,7 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
     "id_student": ("identifier", "Anonymised student id. Identifier used for grouping and joins; never a predictor."),
     "cutoff_day": ("identifier", "Course-relative day at which observation stops (day 0 = course start)."),
     "course_length_days": ("metadata", "Presentation length in days from courses.csv; used to define the outcome period."),
-    "days_cutoff_to_course_end": ("metadata", "course_length_days - cutoff_day: how much of the course is still in the future when the prediction is made."),
+    "days_cutoff_to_course_end": ("registration", "Scheduled presentation length minus the cutoff day. This schedule-derived predictor describes time remaining, independent of the recorded final outcome."),
     # --- static enrolment attributes ---------------------------------------
     "gender": ("static", "Gender as declared at enrolment (M/F). Available before the cutoff."),
     "region": ("static", "UK/other region of the student at enrolment."),
@@ -161,7 +161,7 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
     "n_assessments_due": ("assessment", "Assessments of this presentation with a known due date on or before the cutoff. 0 for presentations whose first assessment falls later."),
     "n_assessments_submitted": ("assessment", "Of those, how many the student had submitted on or before the cutoff (banked results included)."),
     "n_assessments_banked": ("assessment", "Subset of the above carried over from a previous attempt (is_banked = 1)."),
-    "n_assessments_graded": ("assessment", "Submissions with a non-missing score available by the cutoff."),
+    "n_assessments_graded": ("assessment", "Eligible submissions with a recorded score. OULAD has no grade-release timestamps, so these scores are treated as available by the cutoff."),
     "n_assessments_unsubmitted": ("assessment", "n_assessments_due - n_assessments_submitted, i.e. missed by the cutoff. NOT imputed with a score of zero."),
     "assessment_submission_rate": ("assessment", "n_assessments_submitted / n_assessments_due. NaN (not 0) when no assessment was due."),
     "assessment_graded_rate": ("assessment", "n_assessments_graded / n_assessments_due. NaN when no assessment was due."),
@@ -179,7 +179,7 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
     "latest_score": ("assessment", "Score of the most recently due assessment graded by the cutoff."),
     "score_change": ("assessment", "latest_score - first_score when at least two assessments were graded, else NaN."),
     "has_assessment_due": ("assessment", "1 if any assessment of this presentation was due by the cutoff."),
-    "has_graded_assessment": ("assessment", "1 if any assessment result was available by the cutoff."),
+    "has_graded_assessment": ("assessment", "1 if any eligible submission has a recorded score, treated as available by the cutoff."),
     # --- VLE activity (window: date <= cutoff) -----------------------------
     "vle_clicks_total": ("vle", "Sum of recorded platform interactions (sum_click) on days <= cutoff, including pre-course days. This is NOT study time in hours."),
     "vle_clicks_precourse": ("vle", "Clicks recorded before day 0 of the presentation."),
@@ -211,6 +211,27 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
 # Weekly VLE columns are generated dynamically; document them with a template.
 WEEKLY_FEATURE_TEMPLATE = ("vle_clicks_wk{i}", "vle",
                            "Recorded clicks during course week {i} (days {lo}-{hi}). Week 0 begins on the first day of the presentation.")
+FEATURE_FAMILIES = ("static", "registration", "assessment", "vle")
+
+
+def feature_definition(column: str) -> Tuple[str, str]:
+    if column.startswith("vle_clicks_wk") and column.removeprefix("vle_clicks_wk").isdigit():
+        week = int(column.removeprefix("vle_clicks_wk"))
+        _, family, template = WEEKLY_FEATURE_TEMPLATE
+        return family, template.format(i=week, lo=week * 7, hi=week * 7 + 6)
+    return FEATURE_DOC.get(column, ("other", ""))
+
+
+def feature_manifest_metadata(columns: List[str]) -> Dict[str, dict]:
+    groups = {family: [] for family in FEATURE_FAMILIES}
+    descriptions = {}
+    for column in columns:
+        family, description = feature_definition(column)
+        if family in groups:
+            groups[family].append(column)
+        if description:
+            descriptions[column] = description
+    return {"feature_groups": groups, "feature_descriptions": descriptions}
 
 
 class RawDataError(RuntimeError):
@@ -1070,10 +1091,10 @@ def order_columns(df: pd.DataFrame) -> pd.DataFrame:
     front = ["code_module", "code_presentation", "id_student", "cutoff_day",
              "course_length_days", "days_cutoff_to_course_end"]
     targets = ["final_result", "target_at_risk"]
-    groups = ["static", "registration", "assessment", "vle"]
     ordered: List[str] = [c for c in front if c in df.columns]
-    for g in groups:
-        ordered += [c for c, (grp, _) in FEATURE_DOC.items() if grp == g and c in df.columns]
+    for g in FEATURE_FAMILIES:
+        ordered += [c for c, (grp, _) in FEATURE_DOC.items()
+                    if grp == g and c in df.columns and c not in front]
     # dynamic weekly columns
     ordered += sorted([c for c in df.columns if c.startswith("vle_clicks_wk")],
                       key=lambda s: int(s.rsplit("wk", 1)[1]))
@@ -1436,13 +1457,7 @@ def build_quality_report(profiles: List[Dict[str, Any]], df: pd.DataFrame, meta:
 def _feature_dictionary_md(df: pd.DataFrame) -> str:
     rows = []
     for c in df.columns:
-        if c in FEATURE_DOC:
-            grp, desc = FEATURE_DOC[c]
-        elif c.startswith("vle_clicks_wk"):
-            i = int(c.rsplit("wk", 1)[1])
-            grp, desc = "vle", WEEKLY_FEATURE_TEMPLATE[2].format(i=i, lo=i * 7, hi=i * 7 + 6)
-        else:
-            grp, desc = "other", ""
+        grp, desc = feature_definition(c)
         rows.append({"column": c, "group": grp, "description": desc,
                      "dtype": str(df[c].dtype)})
     return to_md_table(pd.DataFrame(rows), max_rows=200)
@@ -1593,10 +1608,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "target_columns": ["final_result", "target_at_risk"],
         "feature_columns": feature_columns(df),
         "forbidden_predictors": FORBIDDEN_PREDICTORS,
-        "feature_groups": {g: [c for c in feature_columns(df)
-                               if FEATURE_DOC.get(c, ("", ""))[0] == g]
-                           for g in ["static", "registration", "assessment", "vle"]},
-        "feature_descriptions": {c: FEATURE_DOC[c][1] for c in feature_columns(df) if c in FEATURE_DOC},
+        **feature_manifest_metadata(feature_columns(df)),
         "counts": meta["counts"],
         "assessment_diagnostics": {k: v for k, v in meta["assessment_diagnostics"].items()
                                    if k != "presentations_without_assessments_by_cutoff"},

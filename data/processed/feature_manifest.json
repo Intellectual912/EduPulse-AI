@@ -117,6 +117,7 @@
       "studied_credits"
     ],
     "registration": [
+      "days_cutoff_to_course_end",
       "registration_day",
       "registration_days_before_start",
       "registered_after_course_start",
@@ -169,11 +170,15 @@
       "vle_click_share_last7",
       "vle_weekly_slope",
       "vle_days_since_last_activity",
-      "has_vle_activity"
+      "has_vle_activity",
+      "vle_clicks_wk0",
+      "vle_clicks_wk1",
+      "vle_clicks_wk2",
+      "vle_clicks_wk3"
     ]
   },
   "feature_descriptions": {
-    "days_cutoff_to_course_end": "course_length_days - cutoff_day: how much of the course is still in the future when the prediction is made.",
+    "days_cutoff_to_course_end": "Scheduled presentation length minus the cutoff day. This schedule-derived predictor describes time remaining, independent of the recorded final outcome.",
     "gender": "Gender as declared at enrolment (M/F). Available before the cutoff.",
     "region": "UK/other region of the student at enrolment.",
     "highest_education": "Highest education level declared at enrolment.",
@@ -191,7 +196,7 @@
     "n_assessments_due": "Assessments of this presentation with a known due date on or before the cutoff. 0 for presentations whose first assessment falls later.",
     "n_assessments_submitted": "Of those, how many the student had submitted on or before the cutoff (banked results included).",
     "n_assessments_banked": "Subset of the above carried over from a previous attempt (is_banked = 1).",
-    "n_assessments_graded": "Submissions with a non-missing score available by the cutoff.",
+    "n_assessments_graded": "Eligible submissions with a recorded score. OULAD has no grade-release timestamps, so these scores are treated as available by the cutoff.",
     "n_assessments_unsubmitted": "n_assessments_due - n_assessments_submitted, i.e. missed by the cutoff. NOT imputed with a score of zero.",
     "assessment_submission_rate": "n_assessments_submitted / n_assessments_due. NaN (not 0) when no assessment was due.",
     "assessment_graded_rate": "n_assessments_graded / n_assessments_due. NaN when no assessment was due.",
@@ -209,7 +214,7 @@
     "latest_score": "Score of the most recently due assessment graded by the cutoff.",
     "score_change": "latest_score - first_score when at least two assessments were graded, else NaN.",
     "has_assessment_due": "1 if any assessment of this presentation was due by the cutoff.",
-    "has_graded_assessment": "1 if any assessment result was available by the cutoff.",
+    "has_graded_assessment": "1 if any eligible submission has a recorded score, treated as available by the cutoff.",
     "vle_clicks_total": "Sum of recorded platform interactions (sum_click) on days <= cutoff, including pre-course days. This is NOT study time in hours.",
     "vle_clicks_precourse": "Clicks recorded before day 0 of the presentation.",
     "vle_active_days": "Number of distinct days with at least one recorded click.",
@@ -231,7 +236,11 @@
     "vle_click_share_last7": "vle_clicks_last7d / vle_clicks_total. NaN when total clicks are 0.",
     "vle_weekly_slope": "OLS slope of clicks per course week over weeks 0..k-1 (positive = rising engagement).",
     "vle_days_since_last_activity": "cutoff_day - day of last recorded click. Large values indicate disengagement. NaN when never active.",
-    "has_vle_activity": "1 if the student has any recorded interaction by the cutoff. Absence of rows in studentVle means zero recorded activity (the log is the complete record of the platform)."
+    "has_vle_activity": "1 if the student has any recorded interaction by the cutoff. Absence of rows in studentVle means zero recorded activity (the log is the complete record of the platform).",
+    "vle_clicks_wk0": "Recorded clicks during course week 0 (days 0-6). Week 0 begins on the first day of the presentation.",
+    "vle_clicks_wk1": "Recorded clicks during course week 1 (days 7-13). Week 0 begins on the first day of the presentation.",
+    "vle_clicks_wk2": "Recorded clicks during course week 2 (days 14-20). Week 0 begins on the first day of the presentation.",
+    "vle_clicks_wk3": "Recorded clicks during course week 3 (days 21-27). Week 0 begins on the first day of the presentation."
   },
   "counts": {
     "enrolments_total": 32593,
