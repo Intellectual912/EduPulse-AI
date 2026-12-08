@@ -10,7 +10,7 @@ from typing import Annotated, Optional, Dict, Any, List
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictInt
 
 from src import cn_diagnostic_service
 
@@ -154,7 +154,7 @@ class RAGQuestionInput(BaseModel):
     top_k: int = 5
 
 class CNSessionInput(BaseModel):
-    module: Optional[int] = None
+    module: Optional[StrictInt] = None
 
 
 class CNAnswerInput(BaseModel):
@@ -848,14 +848,13 @@ def knowledge_tracing_demo(payload: dict):
 def start_cn_diagnostic_session(payload: CNSessionInput):
     """Start an independent Computer Networks diagnostic session."""
     try:
-        service = cn_diagnostic_service.CNDiagnosticService()
+        service = cn_diagnostic_service.CNDiagnosticService(module=payload.module)
     except FileNotFoundError:
         raise HTTPException(
             status_code=503,
             detail="Computer Networks diagnostic resources are unavailable.",
         ) from None
-    service.session_module = payload.module
-    questions = service.get_questions(module=payload.module)
+    questions = service.get_questions()
 
     if not questions:
         raise HTTPException(
@@ -913,8 +912,7 @@ def get_cn_session_mastery(session_id: str):
     return {
         "session_id": session_id,
         "mode": "demonstration",
-        "mastery_report": service.get_mastery_report(),
-        "prerequisite_report": service.get_prerequisite_report(),
+        **service.get_reports(),
     }
 
 @app.post("/api/rag/ask")

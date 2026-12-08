@@ -1491,7 +1491,9 @@ function initKnowledgeTracing() {
         name.textContent = item.concept_name;
 
         const value = document.createElement('strong');
-        value.textContent = `${item.mastery_percentage}%`;
+        value.textContent = item.questions_attempted === 0
+          ? 'Not assessed'
+          : `${item.mastery_percentage}% estimated mastery`;
 
         const attempts = document.createElement('small');
         attempts.textContent = `Questions attempted: ${item.questions_attempted}`;
@@ -1523,10 +1525,14 @@ function initKnowledgeTracing() {
 
           item.prerequisites.forEach(prerequisite => {
             const entry = document.createElement('li');
+            const attempts = prerequisite.questions_attempted;
+            const details = [`Module ${prerequisite.module}`, `${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}`];
+            if (!prerequisite.in_session_scope) details.push('outside this session');
+            if (prerequisite.status !== 'Insufficient evidence') {
+              details.push(`${prerequisite.mastery_percentage}% estimated mastery`);
+            }
             entry.textContent =
-              `${prerequisite.concept_name}: ${prerequisite.status} ` +
-              `(${prerequisite.mastery_percentage}% mastery, ` +
-              `${prerequisite.questions_attempted} attempts)`;
+              `${prerequisite.concept_name}: ${prerequisite.status} (${details.join(' · ')})`;
             list.appendChild(entry);
           });
 

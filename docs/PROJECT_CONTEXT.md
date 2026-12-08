@@ -55,7 +55,25 @@ The table gives the exact saved aggregate metrics. Precision, recall, and F1 use
 
 `src/knowledge_tracing.py` uses initial mastery **0.20**, learning **0.15**, guess **0.20**, and slip **0.10**. It computes the Bayesian posterior from the answer and then applies learning. `src/cn_knowledge_tracing.py` keeps independent, four-decimal concept scores. `src/cn_diagnostic_service.py` uses two minimum attempts and mastery of **0.70** for each prerequisite to be considered ready. Feedback includes the correct option and explanation after submission.
 
-The local VTU Computer Networks bank has **53 questions across 17 concepts**. Modules 1 and 2 are the UI scope, with 14 and 32 questions respectively. The local bank also has five questions in Module 3 and two in Module 4. The service depends on two ignored local JSON inputs, `data/processed/cn_diagnostic_questions.json` and `data/processed/cn_concept_catalog.json`. Their content is curated demonstration material pending faculty verification. Session state is process-local. Unscoped sessions have report-filter and module validation gaps, and some prerequisites cross module boundaries.
+Each session fixed at creation serves and grades questions from its authorized module. An omitted or null `module` starts an all-module API session over the installed bank. Both reports use the same session snapshot. Out-of-scope, unknown, invalid-option, and repeat submissions return HTTP 400 without an extra attempt or mastery change. An integer module with no questions returns HTTP 400. Invalid JSON field types return HTTP 422. Session state is process-local and resets on restart. Attempts are independent across sessions.
+
+Prerequisite reports distinguish no prerequisites, ready, insufficient evidence, and needs attention. An estimate can count toward readiness after at least two distinct attempted items and meets the demonstration threshold at 70%. With fewer attempts, the recommendation identifies where to gather evidence or explains that the bank has too few items. Cross-module readiness uses evidence from the same all-module session. A single-module report names the prerequisite's module and identifies evidence outside the current scope. The UI labels zero-attempt concepts as not assessed and hides prerequisite percentages when evidence is insufficient.
+
+### Local diagnostic coverage
+
+The two ignored local inputs are `data/processed/cn_diagnostic_questions.json` and `data/processed/cn_concept_catalog.json`. All 53 questions and 17 concepts have `verified_by_faculty: false`. Counts use the module on each question's mapped concept. The bank's historical top-level module marker is 1, and seven IDs between CN_Q001 and CN_Q021 are assigned to Modules 3 or 4 in the current catalog. The module picker offers Modules 1 and 2. Modules 3 and 4 are API-accessible with their partial banks, and Module 5 has no local content.
+
+| CN module | Concepts | Questions | Questions per concept |
+|---|---:|---:|---|
+| 1 | 6 | 14 | Data Communication 3, Computer Networks and Network Types 3, Protocol Layering 3, TCP/IP Protocol Suite **1**, OSI Reference Model **1**, Transmission Media 3 |
+| 2 | 8 | 32 | Error Detection and Block Coding 9, Cyclic Codes and CRC 8, Checksum 3, Data-Link Framing 3, Flow and Error Control 2, Data-Link Control Services 2, HDLC and PPP 2, Medium Access Control 3 |
+| 3 | 2 | 5 | Packet Switching 3, Network Layer Addressing and Routing 2 |
+| 4 | 1 | 2 | Transport Layer Reliable End-to-End Delivery 2 |
+| 5 | 0 | 0 | No mapped concepts or items |
+
+TCP/IP Protocol Suite and OSI Reference Model each have one item, below the two-attempt criterion. The sole catalogued cross-module dependency is Module 3 Packet Switching requiring Module 1 Computer Networks and Network Types. The official syllabus references packet switching under both Modules 1 and 3, so faculty should verify how the current items distinguish introductory switching from network-layer applications. [VTU 2022 Scheme, Semester V, BCS502 syllabus](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=4).
+
+For expansion, use the official BCS502 module boundaries and course outcomes, the syllabus-assigned sections of Behrouz A. Forouzan's *Data Communications and Networking*, 5th edition, and the official model paper for assessment scope. Module 3 needs an item-level review of network-layer services, IP versions and routing coverage. Module 4 needs an item-level review of transport services and UDP/TCP coverage. Module 5 needs an initial application-layer concept and item inventory. Faculty should verify each module assignment, prerequisite, answer key, explanation, and difficulty, and confirm the source permissions before new material is provisioned. [VTU BCS502 syllabus and assigned reading](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=4) · [Official BCS502 model paper](https://vtu.ac.in/pdf/QP/BCS502.pdf).
 
 Current coaching consists of rule-based prompts and actions in the drawer and simulator, plus concept feedback and readiness recommendations in the CN diagnostic. Adaptive multi-turn coaching linked to mastery remains outstanding. OULAD has assessment-level results without item-level concept labels. The mapping workbook and validator are scaffolding. Preserve their verification requirement and avoid inventing OULAD concept mappings.
 

@@ -1,7 +1,9 @@
 ﻿"""Diagnostic question service for VTU BCS502 Computer Networks."""
 
 import json
+from collections import Counter
 from pathlib import Path
+from threading import Lock
 
 from src.cn_knowledge_tracing import ConceptMasteryTracker
 
@@ -10,12 +12,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
 CONCEPT_CATALOG_PATH = DATA_DIR / "cn_concept_catalog.json"
 QUESTION_BANK_PATH = DATA_DIR / "cn_diagnostic_questions.json"
+MINIMUM_ATTEMPTS = 2
+MASTERY_THRESHOLD = 0.70
 
 
 class CNDiagnosticService:
     """Connect Computer Networks diagnostic questions with BKT tracking."""
 
-    def __init__(self):
+    def __init__(self, module=None):
         with CONCEPT_CATALOG_PATH.open(encoding="utf-8-sig") as file:
             concept_data = json.load(file)
 
@@ -27,19 +31,13 @@ class CNDiagnosticService:
             for item in concept_data["concepts"]
         }
 
-        self.questions = question_data["questions"]
-        self.tracker = ConceptMasteryTracker()
-        self.attempted_questions = set()
+        questions = question_data["questions"]
+        self._questions = {question["question_id"]: question for question in questions}
 
-        question_ids = [
-            question["question_id"]
-            for question in self.questions
-        ]
-
-        if len(question_ids) != len(set(question_ids)):
+        if len(self._questions) != len(questions):
             raise ValueError("Duplicate question IDs found.")
 
-        for question in self.questions:
+        for question in questions:
             if question["concept_id"] not in self.concepts:
                 raise ValueError(
                     f"Unknown concept: {question['concept_id']}"
@@ -50,12 +48,25 @@ class CNDiagnosticService:
                     f"Invalid answer key: {question['question_id']}"
                 )
 
+        self._concept_scope = {
+            concept_id for concept_id, concept in self.concepts.items()
+            if module is None or concept["module"] == module
+        }
+        self._session_questions = {
+            question_id: question for question_id, question in self._questions.items()
+            if question["concept_id"] in self._concept_scope
+        }
+        self._available_questions = Counter(question["concept_id"] for question in questions)
+        self._attempted_questions = set()
+        self._tracker = ConceptMasteryTracker()
+        self._lock = Lock()
+
     def get_questions(self, module=None):
         """Return questions without revealing their correct answers."""
 
         results = []
 
-        for question in self.questions:
+        for question in self._session_questions.values():
             concept = self.concepts[question["concept_id"]]
 
             if module is not None and concept["module"] != module:
@@ -74,19 +85,12 @@ class CNDiagnosticService:
     def submit_answer(self, question_id, selected_option):
         """Evaluate an answer and update the associated concept mastery."""
 
-        question = next(
-            (
-                item for item in self.questions
-                if item["question_id"] == question_id
-            ),
-            None,
-        )
-
-        if question is None:
+        if question_id not in self._questions:
             raise ValueError("Question ID not found.")
 
-        if question_id in self.attempted_questions:
-            raise ValueError("Question has already been attempted.")
+        question = self._session_questions.get(question_id)
+        if question is None:
+            raise ValueError("Question is outside this diagnostic session's scope.")
 
         if selected_option not in question["options"]:
             raise ValueError("Invalid answer option.")
@@ -94,8 +98,11 @@ class CNDiagnosticService:
         correct = selected_option == question["correct_option"]
         concept_id = question["concept_id"]
 
-        mastery = self.tracker.update(concept_id, correct)
-        self.attempted_questions.add(question_id)
+        with self._lock:
+            if question_id in self._attempted_questions:
+                raise ValueError("Question has already been attempted.")
+            mastery = self._tracker.update(concept_id, correct)
+            self._attempted_questions.add(question_id)
 
         return {
             "question_id": question_id,
@@ -107,99 +114,107 @@ class CNDiagnosticService:
             "mastery_percentage": round(mastery * 100, 2),
         }
 
-    def get_mastery_report(self):
-        """Return the current mastery estimate for every concept."""
+    def _concept_progress(self):
+        """Take a consistent snapshot, including prerequisite concepts in other modules."""
+        with self._lock:
+            attempts = Counter(
+                self._questions[question_id]["concept_id"]
+                for question_id in self._attempted_questions
+            )
+            mastery = {
+                concept_id: self._tracker.get_mastery(concept_id)
+                for concept_id in self.concepts
+            }
 
-        report = []
-
-        for concept_id, concept in self.concepts.items():
-            if concept["module"] != getattr(self, "session_module", concept["module"]):
-                continue
-
-            mastery = self.tracker.get_mastery(concept_id)
-
-            report.append({
+        return {
+            concept_id: {
                 "concept_id": concept_id,
                 "concept_name": concept["concept_name"],
                 "module": concept["module"],
-                "mastery": mastery,
-                "mastery_percentage": round(mastery * 100, 2),
-                "questions_attempted": sum(
-                    1 for question in self.questions
-                    if question["concept_id"] == concept_id
-                    and question["question_id"] in self.attempted_questions
-                ),
-            })
+                "mastery": mastery[concept_id],
+                "mastery_percentage": round(mastery[concept_id] * 100, 2),
+                "questions_attempted": attempts[concept_id],
+            }
+            for concept_id, concept in self.concepts.items()
+        }
 
-        return report
+    def _mastery_report(self, progress):
+        return [row for concept_id, row in progress.items() if concept_id in self._concept_scope]
 
+    def get_mastery_report(self):
+        """Return the current mastery estimate for each in-scope concept."""
+        return self._mastery_report(self._concept_progress())
 
     def get_prerequisite_report(self):
         """Assess prerequisite readiness and recommend learning actions."""
+        return self._prerequisite_report(self._concept_progress())
 
-        minimum_attempts = 2
-        mastery_threshold = 0.70
+    def get_reports(self):
+        """Return both reports from the same set of observations."""
+        progress = self._concept_progress()
+        return {
+            "mastery_report": self._mastery_report(progress),
+            "prerequisite_report": self._prerequisite_report(progress),
+        }
+
+    def _assessment_recommendation(self, prerequisite, in_scope):
+        name = prerequisite["concept_name"]
+        if self._available_questions[prerequisite["concept_id"]] < MINIMUM_ATTEMPTS:
+            return f"The current question bank has too few items to assess {name}."
+        if in_scope:
+            return f"Answer more diagnostic questions on {name} in this session."
+
+        module = prerequisite["module"]
+        return (
+            f"Assess {name} in a Module {module} diagnostic. "
+            "A combined readiness estimate requires an all-module session."
+        )
+
+    def _prerequisite_report(self, progress):
         report = []
 
         for concept_id, concept in self.concepts.items():
-            if concept["module"] != getattr(self, "session_module", concept["module"]):
+            if concept_id not in self._concept_scope:
                 continue
 
             prerequisite_results = []
+            missing_evidence = []
+            needs_review = []
 
             for prerequisite_id in concept["prerequisite_concept_ids"]:
-                prerequisite = self.concepts[prerequisite_id]
-
-                attempts = sum(
-                    1 for question in self.questions
-                    if question["concept_id"] == prerequisite_id
-                    and question["question_id"] in self.attempted_questions
-                )
-
-                mastery = self.tracker.get_mastery(prerequisite_id)
-
-                if attempts < minimum_attempts:
+                prerequisite = progress[prerequisite_id]
+                name = prerequisite["concept_name"]
+                in_scope = prerequisite_id in self._concept_scope
+                if prerequisite["questions_attempted"] < MINIMUM_ATTEMPTS:
                     status = "Insufficient evidence"
-                elif mastery < mastery_threshold:
+                    missing_evidence.append(self._assessment_recommendation(prerequisite, in_scope))
+                elif prerequisite["mastery"] < MASTERY_THRESHOLD:
                     status = "Needs attention"
+                    needs_review.append(name)
                 else:
                     status = "Ready"
 
                 prerequisite_results.append({
                     "concept_id": prerequisite_id,
-                    "concept_name": prerequisite["concept_name"],
-                    "mastery_percentage": round(mastery * 100, 2),
-                    "questions_attempted": attempts,
+                    "concept_name": name,
+                    "module": prerequisite["module"],
+                    "in_session_scope": in_scope,
+                    "mastery_percentage": prerequisite["mastery_percentage"],
+                    "questions_attempted": prerequisite["questions_attempted"],
                     "status": status,
                 })
 
             if not prerequisite_results:
                 readiness = "No prerequisites"
                 recommendation = "Start learning this concept."
-            elif any(
-                item["status"] == "Insufficient evidence"
-                for item in prerequisite_results
-            ):
-                readiness = "Insufficient evidence"
-                recommendation = (
-                    "Complete more diagnostic questions for the "
-                    "prerequisite concepts before assessing readiness."
-                )
-            elif any(
-                item["status"] == "Needs attention"
-                for item in prerequisite_results
-            ):
-                readiness = "Needs attention"
-                names = [
-                    item["concept_name"]
-                    for item in prerequisite_results
-                    if item["status"] == "Needs attention"
-                ]
-                recommendation = (
-                    "Review these prerequisite concepts: "
-                    + ", ".join(names)
-                    + "."
-                )
+            elif missing_evidence or needs_review:
+                readiness = "Insufficient evidence" if missing_evidence else "Needs attention"
+                actions = missing_evidence
+                if needs_review:
+                    actions.append(
+                        "Review these prerequisite concepts: " + ", ".join(needs_review) + "."
+                    )
+                recommendation = " ".join(actions)
             else:
                 readiness = "Ready"
                 recommendation = (

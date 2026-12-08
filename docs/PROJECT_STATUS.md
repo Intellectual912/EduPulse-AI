@@ -19,7 +19,8 @@
 - **Actual serving results** Student 80329 / CCC / 2014J resolved to CCC, with XGBoost **90.7% Critical Risk** and LSTM **59.2% At Risk**. Student 80329 / DDD / 2014J resolved to DDD, with XGBoost **46.4% Elevated Risk** and LSTM **34.7% On Track**. The 6516 / AAA / 2014J scores matched the baseline for both full-key and legacy prediction requests.
 - **Saved packaging checkpoint** `1c1a7ec103e2dcd7232f38accd931d185b898a1e` on `dev/edupulse-stabilization`, with message `Improve deployment resource packaging and readiness reporting`. The aggregate cutoff CSV is committed with documented attribution. CN deployment still awaits approved inputs.
 - **Saved Textbook AI checkpoint** `2b7e2905e62853a65df55093400e37133aa20de4` on `dev/edupulse-stabilization`, with message `Redesign Textbook AI interface and improve RAG reliability`. It includes the desktop width refinement.
-- **Current task** The unified light academic UI is implemented and verified locally. The application-wide UI changes and this status update are pending review. The faculty-facing deployment is unchanged.
+- **Saved unified UI checkpoint** `155d26d9f4861c484617f49bcc45308ed45bee60` on `dev/edupulse-stabilization`, with message `Unify EduPulse AI application design and accessibility`. The commit contains the three web files and the status update.
+- **Current task** Knowledge Tracing session scope, mastery reports, and prerequisite guidance are corrected and verified locally. The diagnostic changes remain uncommitted for review. The faculty-facing deployment is unchanged.
 
 ## Deployment resource inventory
 
@@ -72,18 +73,26 @@ These are the historically reported settings. The current hosted revision, setti
 - Mocked Textbook AI responses verified sanitized Markdown, Unicode, references, copying, loading, error, and all three provider labels. Normal answer text measured **10.35:1**. Wide Markdown tables and code scroll inside the answer surface. No external AI provider calls were made during verification.
 - The complete `tests/` suite passed **89/89 in 15.86 seconds**. All **9 Node regressions**, JavaScript syntax checking, and **12 localhost smoke checks** passed. Pytest, Node, and the Chrome and smoke command each exited **0**. The local test servers and browser processes were stopped. Backend code, API contracts, model artifacts, thresholds, datasets, and CN resources were outside the unified UI changes.
 
+## Knowledge Tracing stabilization
+
+- Session creation now fixes the authorized question scope. Rejected answers preserve the mastery and prerequisite reports, and concurrent duplicate answers count once. Module reports contain only their own concepts. Omitted and null module requests return all 17 concepts from the local bank. The BKT calculation and two-attempt and 70% readiness criteria are unchanged.
+- The API distinguishes unassessed prerequisites from assessed low mastery, names prerequisites in other modules, and explains where to gather evidence. The UI shows an unassessed label and suppresses unsupported prerequisite percentages. The browser picker still offers Modules 1 and 2.
+- Coverage by module is **14 questions / 6 concepts**, **32 / 8**, **5 / 2**, **2 / 1**, and **0 / 0**. The Module 1 TCP/IP and OSI concepts each have one item. Modules 3 and 4 have partial coverage, and Module 5 is absent. The catalog's only cross-module dependency is Module 3 Packet Switching requiring Module 1 Computer Networks and Network Types. All 53 questions and 17 concepts are flagged unverified. [Per-concept inventory and academic source requirements](PROJECT_CONTEXT.md#local-diagnostic-coverage).
+- The full suite passed **104/104 pytest cases in 16.17 seconds**, including 15 added cases. All **9 Node regressions**, JavaScript syntax checking, and **30 localhost diagnostic requests** passed. Browser screenshots and interactions verified complete Module 1 and 2 workflows at **1440 × 1000** and **390 × 844**. A test-only browser selection also completed the five Module 3 questions to verify the cross-module missing-evidence display. No page-level overflow was observed. Chrome and the loopback server were stopped.
+- Both diagnostic JSON files were preserved and remain ignored. Faculty verification and approved private deployment provisioning are still required.
+
 ## Roadmap
 
 | Priority | Work |
 |---|---|
 | 1 | Enrolment identity is fixed and regression-tested locally. Include both demonstrated enrolments in browser and deployment acceptance checks once authorized. |
 | 2 | Confirm rights and a private provisioning route for the CN banks, then compare current Render settings with the documented expectations and verify the approved deployment. Review student-level data access and textbook redistribution permissions before broader exposure. |
-| 3 | Review the uncommitted unified UI on the faculty demonstration display. Validate live provider behavior and retrieval quality separately, including claim-to-page citation accuracy. |
+| 3 | Review the saved unified UI on the faculty demonstration display. Validate live provider behavior and retrieval quality separately, including claim-to-page citation accuracy. |
 | 4 | The Sections menu and all eight sections passed the local Chrome mobile walkthrough. Confirm the demonstration layout in the intended browser and display setup. |
 | 5 | Align model reporting and product labels. Preserve serving versus offline model identity and threshold distinctions, label historical outcomes separately, and document calibration, subgroup evidence, and VTU validation gaps. |
-| 6 | Confirm diagnostic scope for CN Modules 3–5 and TOC/IR. Address session scope and cross-module prerequisite handling. Obtain faculty review of question/concept mappings and assess the feasibility of mastery-linked coaching. |
+| 6 | Confirm diagnostic scope for CN Modules 3–5 and TOC/IR. Review the existing CN inventory with faculty, validate concept and prerequisite mappings, and plan coverage improvements before authoring new items. Assess the feasibility of mastery-linked coaching. |
 | 7 | Prepare final academic deliverables for the 18 December 2026 demonstration. Reconcile the README with the application, cite the exact saved metrics, document limitations and data permissions, and rehearse the faculty demonstration. |
 
-**Recommended next development task** Review the uncommitted unified UI on the intended demonstration display before saving the next local checkpoint.
+**Recommended next development task** Run a faculty BCS502 coverage and prerequisite review using the local inventory, starting with the two single-item concepts and the partial or missing Modules 3–5.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.
