@@ -12,6 +12,8 @@ data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+# Five aggregate OULAD rows needed by the deployed cutoff endpoint.
+!data/processed/cutoff_diagnostics.csv
 
 # Any parquet/feather/arrow exports of student-level tables
 *.parquet

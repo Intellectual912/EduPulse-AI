@@ -8,19 +8,18 @@ from src.cn_knowledge_tracing import ConceptMasteryTracker
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
+CONCEPT_CATALOG_PATH = DATA_DIR / "cn_concept_catalog.json"
+QUESTION_BANK_PATH = DATA_DIR / "cn_diagnostic_questions.json"
 
 
 class CNDiagnosticService:
     """Connect Computer Networks diagnostic questions with BKT tracking."""
 
     def __init__(self):
-        concept_path = DATA_DIR / "cn_concept_catalog.json"
-        question_path = DATA_DIR / "cn_diagnostic_questions.json"
-
-        with concept_path.open(encoding="utf-8-sig") as file:
+        with CONCEPT_CATALOG_PATH.open(encoding="utf-8-sig") as file:
             concept_data = json.load(file)
 
-        with question_path.open(encoding="utf-8-sig") as file:
+        with QUESTION_BANK_PATH.open(encoding="utf-8-sig") as file:
             question_data = json.load(file)
 
         self.concepts = {

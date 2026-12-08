@@ -12,8 +12,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from src import cn_diagnostic_service
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data", "processed")
+CUTOFF_DIAGNOSTICS_PATH = os.path.join(DATA_DIR, "cutoff_diagnostics.csv")
 REPORTS_DIR = os.path.join(BASE_DIR, "reports")
 FIGURES_DIR = os.path.join(REPORTS_DIR, "figures")
 WEB_DIR = os.path.join(BASE_DIR, "web")
@@ -129,9 +132,8 @@ def load_data():
     else:
         DATA["manifest"] = {}
 
-    cutoff_path = os.path.join(DATA_DIR, "cutoff_diagnostics.csv")
-    if os.path.exists(cutoff_path):
-        DATA["cutoff"] = pd.read_csv(cutoff_path).to_dict(orient="records")
+    if os.path.isfile(CUTOFF_DIAGNOSTICS_PATH):
+        DATA["cutoff"] = pd.read_csv(CUTOFF_DIAGNOSTICS_PATH).to_dict(orient="records")
     else:
         DATA["cutoff"] = []
 
@@ -167,7 +169,17 @@ def health():
         "service": "EduPulse-AI Dev Server",
         "dataset_rows": len(DATA.get("df", [])),
         "cutoff_day": 28,
-        "features_count": len(DATA.get("manifest", {}).get("feature_columns", []))
+        "features_count": len(DATA.get("manifest", {}).get("feature_columns", [])),
+        "resource_availability": {
+            "cutoff_diagnostics": {
+                "file_present": os.path.isfile(CUTOFF_DIAGNOSTICS_PATH),
+                "table_loaded": bool(DATA.get("cutoff")),
+            },
+            "cn_diagnostics": {
+                "concept_catalog_present": cn_diagnostic_service.CONCEPT_CATALOG_PATH.is_file(),
+                "question_bank_present": cn_diagnostic_service.QUESTION_BANK_PATH.is_file(),
+            },
+        },
     }
 
 @app.get("/api/overview")
@@ -835,9 +847,13 @@ def knowledge_tracing_demo(payload: dict):
 @app.post("/api/cn-knowledge-tracing/sessions")
 def start_cn_diagnostic_session(payload: CNSessionInput):
     """Start an independent Computer Networks diagnostic session."""
-    from src.cn_diagnostic_service import CNDiagnosticService
-
-    service = CNDiagnosticService()
+    try:
+        service = cn_diagnostic_service.CNDiagnosticService()
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=503,
+            detail="Computer Networks diagnostic resources are unavailable.",
+        ) from None
     service.session_module = payload.module
     questions = service.get_questions(module=payload.module)
 
