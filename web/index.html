@@ -700,13 +700,17 @@
         <div class="glass-card section-card">
           <div class="form-group">
             <label for="cn-module-select">Select Module</label>
-            <select id="cn-module-select">
-              <option value="1">Module 1 - Introduction</option>
+            <select id="cn-module-select" aria-describedby="cn-module-count" disabled>
+              <option value="1">Module 1 - Network Fundamentals</option>
               <option value="2">Module 2 - Data Link Layer</option>
+              <option value="3">Module 3 - Network Layer</option>
+              <option value="4">Module 4 - Transport Layer</option>
+              <option value="5">Module 5 - Application Layer</option>
             </select>
+            <p class="card-subtitle" id="cn-module-count" aria-live="polite">Checking available draft questions…</p>
           </div>
 
-          <button class="primary-btn" id="cn-start-btn" type="button">
+          <button class="primary-btn" id="cn-start-btn" type="button" disabled>
             Start Diagnostic Session
           </button>
 
@@ -735,7 +739,7 @@
         </div>
 
         <p class="section-note">
-          Demonstration only: mastery estimates are session-based, and the concept mappings and questions are pending faculty verification.
+          Draft diagnostic. Questions and concept mappings are pending faculty verification. Mastery estimates reflect answers in this session and have not been validated as a measure of proficiency.
         </p>
       </section>
     </main>

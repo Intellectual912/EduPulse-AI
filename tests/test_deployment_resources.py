@@ -79,6 +79,9 @@ def test_missing_cn_file_returns_service_unavailable(deployment, module, has_con
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Computer Networks diagnostic resources are unavailable."}
+    inventory = client.get("/api/cn-knowledge-tracing/modules")
+    assert inventory.status_code == 503
+    assert inventory.json() == response.json()
     assert server.CN_SESSIONS == {}
     assert client.get("/api/health").json()["resource_availability"]["cn_diagnostics"] == {
         "concept_catalog_present": has_concepts,
@@ -86,20 +89,28 @@ def test_missing_cn_file_returns_service_unavailable(deployment, module, has_con
     }
 
 
-@pytest.mark.parametrize("module", [1, 2])
+@pytest.mark.parametrize("module", [1, 2, 3, 4, 5])
 def test_cn_session_can_start_with_supplied_files(deployment, module):
     client, _, concepts, questions = deployment
     concepts.write_text(json.dumps({"concepts": [
         {"concept_id": "fixture", "concept_name": "Fixture concept", "module": module},
     ]}), encoding="utf-8")
     questions.write_text(json.dumps({"questions": [
-        {"question_id": "fixture-1", "concept_id": "fixture", "question": "Fixture question",
-         "options": {"A": "Fixture answer"}, "correct_option": "A"},
+        {"question_id": f"fixture-{index}", "concept_id": "fixture", "question": "Fixture question",
+         "options": {"A": "Fixture answer"}, "correct_option": "A"}
+        for index in range(1, module + 1)
     ]}), encoding="utf-8")
+
+    inventory = client.get("/api/cn-knowledge-tracing/modules")
+    assert inventory.status_code == 200
+    assert inventory.json() == {"modules": [
+        {"module": module, "concept_count": 1, "question_count": module},
+    ]}
 
     response = client.post("/api/cn-knowledge-tracing/sessions", json={"module": module})
 
     assert response.status_code == 200
     assert response.json()["module"] == module
+    assert len(response.json()["questions"]) == module
     assert response.json()["questions"][0]["question_id"] == "fixture-1"
     assert "correct_option" not in response.json()["questions"][0]

@@ -844,16 +844,26 @@ def knowledge_tracing_demo(payload: dict):
             "or real student mastery validation is connected yet."
         ),
     }
-@app.post("/api/cn-knowledge-tracing/sessions")
-def start_cn_diagnostic_session(payload: CNSessionInput):
-    """Start an independent Computer Networks diagnostic session."""
+def _load_cn_diagnostics(module=None):
     try:
-        service = cn_diagnostic_service.CNDiagnosticService(module=payload.module)
+        return cn_diagnostic_service.CNDiagnosticService(module=module)
     except FileNotFoundError:
         raise HTTPException(
             status_code=503,
             detail="Computer Networks diagnostic resources are unavailable.",
         ) from None
+
+
+@app.get("/api/cn-knowledge-tracing/modules")
+def get_cn_diagnostic_modules():
+    """Return counts from the installed diagnostic resources."""
+    return {"modules": _load_cn_diagnostics().get_module_inventory()}
+
+
+@app.post("/api/cn-knowledge-tracing/sessions")
+def start_cn_diagnostic_session(payload: CNSessionInput):
+    """Start an independent Computer Networks diagnostic session."""
+    service = _load_cn_diagnostics(payload.module)
     questions = service.get_questions()
 
     if not questions:

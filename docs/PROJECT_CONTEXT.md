@@ -14,7 +14,7 @@ EduPulse AI identifies enrolments that may benefit from early intervention. Its 
 | Cutoff Window and Feature Catalog | `GET /api/cutoff-diagnostics` and `GET /api/features` show observation-window diagnostics and feature metadata. |
 | Pipeline Audit | Static descriptions and EDA figures served under `/figures`. |
 | Textbook AI | `POST /api/rag/ask` receives a standalone question for the selected subject. |
-| Knowledge Tracing | `POST /api/cn-knowledge-tracing/sessions`, `POST /api/cn-knowledge-tracing/answer`, and `GET /api/cn-knowledge-tracing/sessions/{session_id}/mastery` power the CN diagnostic UI. `POST /api/knowledge-tracing/demo` is a standalone BKT API. |
+| Knowledge Tracing | `GET /api/cn-knowledge-tracing/modules` reports available modules and their bank counts. `POST /api/cn-knowledge-tracing/sessions`, `POST /api/cn-knowledge-tracing/answer`, and `GET /api/cn-knowledge-tracing/sessions/{session_id}/mastery` power the CN diagnostic UI. `POST /api/knowledge-tracing/demo` is a standalone BKT API. |
 
 `GET /api/health` reports dataset rows, feature count, and cutoff, along with file presence for the CN and cutoff inputs and whether the cutoff table loaded. It is an availability indicator for those resources. Inference, valid diagnostic content, and RAG operation require separate checks.
 
@@ -61,19 +61,31 @@ Prerequisite reports distinguish no prerequisites, ready, insufficient evidence,
 
 ### Local diagnostic coverage
 
-The two ignored local inputs are `data/processed/cn_diagnostic_questions.json` and `data/processed/cn_concept_catalog.json`. All 53 questions and 17 concepts have `verified_by_faculty: false`. Counts use the module on each question's mapped concept. The bank's historical top-level module marker is 1, and seven IDs between CN_Q001 and CN_Q021 are assigned to Modules 3 or 4 in the current catalog. The module picker offers Modules 1 and 2. Modules 3 and 4 are API-accessible with their partial banks, and Module 5 has no local content.
+The coverage design follows the BCS502 entry on one-based PDF pages 4–5. The chapter and section numbers below are the syllabus assignments for Forouzan's *Data Communications and Networking*, 5th edition. [Official VTU syllabus](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=4).
+
+| Module | Concepts and evidence targeted in the bank | Assigned Forouzan sections |
+|---|---|---|
+| 1 | Communication and network types, layering, TCP/IP, OSI, guided and wireless media, introductory packet switching and its service types. | 1.1–1.3, 2.1–2.3, 7.1–7.3, 8.3 |
+| 2 | Block coding and detection, CRC, checksum, framing, flow and error control, link services, HDLC and PPP, random and controlled medium access. | 10.1–10.4, 11.1–11.4, 12.1–12.2 |
+| 3 | Network-layer delivery and forwarding, datagram and virtual-circuit operation, IPv4 addressing and prefix selection, IPv4/IPv6 datagrams, distance-vector/link-state/path-vector algorithms, RIP/OSPF/BGP and MOSPF. | 18.1, 18.2, 18.4, 22.2, 20.1–20.3, 21.3.2 |
+| 4 | Process-to-process service and ports, UDP service and format, TCP establishment and close, TCP sequence/acknowledgment, recovery, flow control, and congestion control. | 23.1–23.2, 24.1–24.3.4, 24.3.6–24.3.9 |
+| 5 | Client/server sockets and service patterns, HTTP, FTP, email transfer/access, DNS, TELNET remote-terminal behaviour, and SSH confidentiality and authentication. | 25.1–25.2, 26.1–26.6 |
+
+Module 1 treats packet switching as a communication method and compares packet service types. Module 3 follows packets through network-layer forwarding tables, connection state, and queueing. This distinction keeps both syllabus appearances and avoids treating introductory questions as evidence for router behaviour.
+
+The two ignored local inputs are `data/processed/cn_diagnostic_questions.json` and `data/processed/cn_concept_catalog.json`. All **115 questions and 34 concepts** have `verified_by_faculty: false`. Counts use the module on each question's mapped concept. The obsolete top-level module marker was removed. The module picker enables modules with installed questions and displays the actual item count. The browser and API support local Modules 1–5.
 
 | CN module | Concepts | Questions | Questions per concept |
 |---|---:|---:|---|
-| 1 | 6 | 14 | Data Communication 3, Computer Networks and Network Types 3, Protocol Layering 3, TCP/IP Protocol Suite **1**, OSI Reference Model **1**, Transmission Media 3 |
-| 2 | 8 | 32 | Error Detection and Block Coding 9, Cyclic Codes and CRC 8, Checksum 3, Data-Link Framing 3, Flow and Error Control 2, Data-Link Control Services 2, HDLC and PPP 2, Medium Access Control 3 |
-| 3 | 2 | 5 | Packet Switching 3, Network Layer Addressing and Routing 2 |
-| 4 | 1 | 2 | Transport Layer Reliable End-to-End Delivery 2 |
-| 5 | 0 | 0 | No mapped concepts or items |
+| 1 | 7 | 22 | Data Communication 3, Computer Networks and Network Types 3, Protocol Layering 3, TCP/IP Protocol Suite 3, OSI Reference Model 3, Transmission Media 4, Packet Switching Fundamentals 3 |
+| 2 | 8 | 37 | Error Detection and Block Coding 10, Cyclic Codes and CRC 8, Checksum 3, Data-Link Framing 3, Flow and Error Control 2, Data-Link Control Services 2, HDLC and PPP 3, Medium Access Control 6 |
+| 3 | 7 | 21 | Packet Switching and Forwarding 3, Network Layer Addressing and Routing 3, IPv4 Addressing and Prefix Matching 3, IPv4 and IPv6 Datagrams 4, Routing Algorithms 3, Unicast Routing Protocols 3, Multicast Routing and MOSPF 2 |
+| 4 | 5 | 15 | Transport-Layer Delivery 3, UDP Service and Datagram Format 3, TCP Connection Lifecycle 3, TCP Reliability and Flow Control 3, TCP Congestion Control 3 |
+| 5 | 7 | 20 | Client-Server Programming 3, Web and HTTP 3, File Transfer Protocol 3, Electronic Mail 3, Domain Name System 3, TELNET and Remote Terminals 2, Secure Shell 3 |
 
-TCP/IP Protocol Suite and OSI Reference Model each have one item, below the two-attempt criterion. The sole catalogued cross-module dependency is Module 3 Packet Switching requiring Module 1 Computer Networks and Network Types. The official syllabus references packet switching under both Modules 1 and 3, so faculty should verify how the current items distinguish introductory switching from network-layer applications. [VTU 2022 Scheme, Semester V, BCS502 syllabus](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=4).
+The expansion retains all original IDs and adds 62 questions and 17 concepts. `CN_Q007` and `CN_Q020` now count toward introductory packet switching in Module 1. `CN_Q021` still measures datagram behaviour in Module 3. `CN_Q016` now distinguishes forwarding from route calculation and `CN_Q017` distinguishes transport service from protocol-specific reliability. These corrections follow the local Forouzan PDF's forwarding discussion on pages 553 and 556 and its transport and UDP discussions on pages 732 and 776. New and changed items carry references to the one-based PDF pages inspected through the local textbook extract and the VTU syllabus pages for scope. [Official syllabus](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=4).
 
-For expansion, use the official BCS502 module boundaries and course outcomes, the syllabus-assigned sections of Behrouz A. Forouzan's *Data Communications and Networking*, 5th edition, and the official model paper for assessment scope. Module 3 needs an item-level review of network-layer services, IP versions and routing coverage. Module 4 needs an item-level review of transport services and UDP/TCP coverage. Module 5 needs an initial application-layer concept and item inventory. Faculty should verify each module assignment, prerequisite, answer key, explanation, and difficulty, and confirm the source permissions before new material is provisioned. [VTU BCS502 syllabus and assigned reading](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=4) · [Official BCS502 model paper](https://vtu.ac.in/pdf/QP/BCS502.pdf).
+The prerequisite graph has 27 edges. Its four cross-module dependencies are Module 3 Packet Switching and Forwarding on Module 1 switching fundamentals, Module 3 network-layer services and Module 4 transport services on Module 1 TCP/IP, and Module 5 client/server programming on Module 4 transport services. The bank samples BCS502 theory topics and leaves practical lab assessment and proficiency validation open. Faculty review of item accuracy, difficulty, distractors, prerequisite choices, and prospective piloting remains pending. Source permissions and a private provisioning route are required before deployment. [VTU BCS502 syllabus and practical outcomes](https://vtu.ac.in/pdf/2022_3to8/3cseaimlsyll.pdf#page=5).
 
 Current coaching consists of rule-based prompts and actions in the drawer and simulator, plus concept feedback and readiness recommendations in the CN diagnostic. Adaptive multi-turn coaching linked to mastery remains outstanding. OULAD has assessment-level results without item-level concept labels. The mapping workbook and validator are scaffolding. Preserve their verification requirement and avoid inventing OULAD concept mappings.
 

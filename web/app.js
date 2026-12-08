@@ -1410,6 +1410,7 @@ function initTextbookAI() {
 function initKnowledgeTracing() {
   const startButton = document.getElementById('cn-start-btn');
   const moduleSelect = document.getElementById('cn-module-select');
+  const moduleCount = document.getElementById('cn-module-count');
   const status = document.getElementById('cn-session-status');
   const questionContainer = document.getElementById('cn-question-container');
   const progress = document.getElementById('cn-question-progress');
@@ -1421,7 +1422,7 @@ function initKnowledgeTracing() {
   const masteryReport = document.getElementById('cn-mastery-report');
   const prerequisiteReport = document.getElementById('cn-prerequisite-report');
 
-  if (!startButton || !moduleSelect || !submitButton) {
+  if (!startButton || !moduleSelect || !moduleCount || !submitButton) {
     console.error('Knowledge Tracing elements not found.');
     return;
   }
@@ -1431,6 +1432,43 @@ function initKnowledgeTracing() {
   let currentIndex = 0;
   let selectedOption = null;
   let answered = false;
+  const availableModules = new Map();
+
+  function showModuleCount() {
+    const module = availableModules.get(Number(moduleSelect.value));
+    if (module) {
+      const count = module.question_count;
+      moduleCount.textContent = `${count} draft ${count === 1 ? 'question' : 'questions'} in this module.`;
+    }
+  }
+
+  async function loadModules() {
+    try {
+      const response = await fetch(`${API_BASE}/api/cn-knowledge-tracing/modules`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not load diagnostic modules.');
+
+      for (const module of data.modules) availableModules.set(module.module, module);
+      const options = Array.from(moduleSelect.options);
+      for (const option of options) {
+        option.disabled = !availableModules.has(Number(option.value));
+      }
+      const firstAvailable = options.find(option => !option.disabled);
+      if (!firstAvailable) {
+        moduleCount.textContent = 'No diagnostic modules are available.';
+        return;
+      }
+      moduleSelect.value = firstAvailable.value;
+      moduleSelect.disabled = false;
+      startButton.disabled = false;
+      showModuleCount();
+    } catch (error) {
+      moduleCount.textContent = error.message;
+    }
+  }
+
+  moduleSelect.addEventListener('change', showModuleCount);
+  loadModules();
 
   function renderQuestion() {
     const item = questions[currentIndex];

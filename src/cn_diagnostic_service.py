@@ -82,6 +82,22 @@ class CNDiagnosticService:
 
         return results
 
+    def get_module_inventory(self):
+        """Count the assessed concepts and available questions by module."""
+        concepts = Counter()
+        questions = Counter()
+        for concept_id in self._concept_scope:
+            count = self._available_questions[concept_id]
+            if count:
+                module = self.concepts[concept_id]["module"]
+                concepts[module] += 1
+                questions[module] += count
+
+        return [
+            {"module": module, "concept_count": concepts[module], "question_count": questions[module]}
+            for module in sorted(questions)
+        ]
+
     def submit_answer(self, question_id, selected_option):
         """Evaluate an answer and update the associated concept mastery."""
 
