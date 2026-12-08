@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
-from typing import Optional, Dict, Any, List
+from typing import Annotated, Optional, Dict, Any, List
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -364,17 +364,40 @@ def get_students(
         "students": records
     }
 
+def find_enrolment(
+    records: pd.DataFrame,
+    id_student: int,
+    module: Optional[str],
+    presentation: Optional[str],
+) -> pd.DataFrame:
+    """Resolve one enrolment and retain its original row index for sequence lookup."""
+    matches = records.loc[records["id_student"] == id_student]
+    if module is not None:
+        matches = matches.loc[matches["code_module"] == module]
+    if presentation is not None:
+        matches = matches.loc[matches["code_presentation"] == presentation]
+
+    if matches.empty:
+        raise HTTPException(status_code=404, detail="No enrolment matches the supplied identity.")
+    if len(matches) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Multiple enrolments match the supplied identity. Select a unique module and presentation.",
+        )
+    return matches
+
+
 @app.get("/api/student/{id_student}")
-def get_student_detail(id_student: int):
+def get_student_detail(
+    id_student: int,
+    presentation: Annotated[Optional[str], Query(min_length=5, max_length=5)] = None,
+    module: Optional[str] = None,
+):
     df: pd.DataFrame = DATA.get("df")
     if df.empty:
         raise HTTPException(status_code=500, detail="Data not loaded")
 
-    matches = df[df["id_student"] == id_student]
-    if matches.empty:
-        raise HTTPException(status_code=404, detail="Student ID not found")
-
-    row = matches.iloc[0]
+    row = find_enrolment(df, id_student, module, presentation).iloc[0]
     data_dict = {}
     for col in df.columns:
         val = row[col]
@@ -534,7 +557,8 @@ def get_features():
 @app.get("/api/model-predict/{id_student}")
 def predict_saved_student(
     id_student: int,
-    presentation: str = Query(..., min_length=5, max_length=5)
+    presentation: Annotated[Optional[str], Query(min_length=5, max_length=5)] = None,
+    module: Optional[str] = None,
 ):
     global MODEL_CACHE
 
@@ -554,22 +578,7 @@ def predict_saved_student(
             detail="Feature list is missing from the manifest."
         )
 
-    matches = df[
-        (df["id_student"] == id_student)
-        & (df["code_presentation"].astype(str) == presentation)
-    ]
-
-    if matches.empty:
-        raise HTTPException(
-            status_code=404,
-            detail="Student not found for this presentation."
-        )
-
-    if len(matches) != 1:
-        raise HTTPException(
-            status_code=409,
-            detail="Multiple matching student records were found."
-        )
+    enrolment = find_enrolment(df, id_student, module, presentation)
 
     if MODEL_CACHE is None:
         if not os.path.exists(MODEL_PATH):
@@ -586,7 +595,7 @@ def predict_saved_student(
                 detail=f"Could not load the trained model: {exc}"
             )
 
-    student_features = matches.loc[:, features].copy()
+    student_features = enrolment.loc[:, features].copy()
 
     try:
         probability = float(
@@ -611,7 +620,8 @@ def predict_saved_student(
 
     return {
         "id_student": id_student,
-        "code_presentation": presentation,
+        "code_module": enrolment["code_module"].iat[0],
+        "code_presentation": enrolment["code_presentation"].iat[0],
         "model": "Trained XGBoost pipeline",
         "risk_probability": risk_percent,
         "risk_tier": tier,
@@ -626,7 +636,8 @@ def predict_saved_student(
 @app.get("/api/lstm-predict/{id_student}")
 def predict_lstm_student(
     id_student: int,
-    presentation: str = Query(..., min_length=5, max_length=5)
+    presentation: Annotated[Optional[str], Query(min_length=5, max_length=5)] = None,
+    module: Optional[str] = None,
 ):
     try:
         load_lstm_resources()
@@ -636,26 +647,8 @@ def predict_lstm_student(
             detail=f"LSTM resources could not be loaded: {exc}"
         )
 
-    metadata = LSTM_METADATA_CACHE
-
-    matches = metadata[
-        (metadata["id_student"] == id_student)
-        & (metadata["code_presentation"].astype(str) == presentation)
-    ]
-
-    if matches.empty:
-        raise HTTPException(
-            status_code=404,
-            detail="Student sequence not found for this presentation."
-        )
-
-    if len(matches) != 1:
-        raise HTTPException(
-            status_code=409,
-            detail="Multiple matching LSTM sequences were found."
-        )
-
-    student_index = int(matches.index[0])
+    enrolment = find_enrolment(LSTM_METADATA_CACHE, id_student, module, presentation)
+    student_index = int(enrolment.index[0])
 
     X = LSTM_SEQUENCE_CACHE["X"][student_index].astype(np.float32)
     score_mask = LSTM_SEQUENCE_CACHE[
@@ -693,7 +686,8 @@ def predict_lstm_student(
 
     return {
         "id_student": id_student,
-        "code_presentation": presentation,
+        "code_module": enrolment["code_module"].iat[0],
+        "code_presentation": enrolment["code_presentation"].iat[0],
         "model": "Trained Weekly LSTM",
         "risk_probability": risk_percent,
         "risk_tier": (

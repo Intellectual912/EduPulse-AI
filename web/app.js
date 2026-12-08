@@ -463,7 +463,7 @@ function renderStudentsTable(students) {
     return;
   }
 
-  tbody.innerHTML = students.map(s => {
+  tbody.innerHTML = students.map((s, index) => {
     const isRisk = s.target_at_risk === 1;
     const scoreStr = (s.mean_score !== null && s.mean_score !== undefined) ? `${s.mean_score} / 100` : '<span style="color: var(--text-muted);">None due</span>';
     const inactiveStr = (s.vle_days_since_last_activity !== null && s.vle_days_since_last_activity !== undefined) ? `${s.vle_days_since_last_activity}d ago` : 'Never';
@@ -474,7 +474,7 @@ function renderStudentsTable(students) {
     return `
       <tr>
         <td>
-          <a class="student-id-link" data-id="${s.id_student}">#${s.id_student}</a>
+          <a class="student-id-link" data-enrolment-index="${index}">#${s.id_student}</a>
         </td>
         <td><strong>${s.code_module}</strong></td>
         <td>${s.code_presentation}</td>
@@ -486,7 +486,7 @@ function renderStudentsTable(students) {
         <td>${s.n_late_submissions > 0 ? `<span style="color: var(--accent-amber); font-weight: 600;">${s.n_late_submissions} late</span>` : '0'}</td>
         <td>${riskPill}</td>
         <td>
-          <button class="btn btn-outline btn-sm inspect-btn" data-id="${s.id_student}">
+          <button class="btn btn-outline btn-sm inspect-btn" data-enrolment-index="${index}">
             Inspect &bull; Coach
           </button>
         </td>
@@ -496,10 +496,8 @@ function renderStudentsTable(students) {
 
   // Attach click handlers to open drawer
   tbody.querySelectorAll('.student-id-link, .inspect-btn').forEach(el => {
-    el.addEventListener('click', () => {
-      const studentId = el.getAttribute('data-id');
-      openStudentModal(studentId);
-    });
+    const enrolment = students[el.dataset.enrolmentIndex];
+    el.addEventListener('click', () => openStudentModal(enrolment));
   });
 }
 
@@ -815,45 +813,13 @@ function initModal() {
   });
 }
 
+let activeStudentRequest;
+
 function closeModal() {
+  activeStudentRequest?.abort();
   const backdrop = document.getElementById('student-modal-backdrop');
   if (backdrop) backdrop.classList.remove('open');
 }
-
-async function openStudentModal(studentId) {
-  const backdrop = document.getElementById('student-modal-backdrop');
-  const titleEl = document.getElementById('modal-student-name');
-  const metaTagsEl = document.getElementById('modal-meta-tags');
-  const bodyEl = document.getElementById('modal-drawer-body');
-
-  if (backdrop) backdrop.classList.add('open');
-  if (titleEl) titleEl.textContent = `Student #${studentId}`;
-  if (metaTagsEl) metaTagsEl.innerHTML = '';
-  if (bodyEl) bodyEl.innerHTML = `<div class="loading-state">Loading detailed records for student #${studentId}...</div>`;
-
- 
-  try {
-    const res = await fetch(`${API_BASE}/api/student/${studentId}`);
-    if (!res.ok) throw new Error('Student profile not found');
-
-    const data = await res.json();
-    renderStudentDetail(data);
-
-    // Request the trained model's prediction separately.
-    const presentation = data.student.code_presentation;
-    const predictionUrl =
-      `${API_BASE}/api/model-predict/${studentId}` +
-      `?presentation=${encodeURIComponent(presentation)}`;
-
-    try {
-      const predictionRes = await fetch(predictionUrl);
-      const predictionData = await predictionRes.json();
-
-      if (!predictionRes.ok) {
-        throw new Error(
-          predictionData.detail || 'Model prediction unavailable'
-        );
-      }
 
 function renderModelPrediction(data) {
   const bodyEl = document.getElementById('modal-drawer-body');
@@ -901,8 +867,44 @@ function renderModelPredictionError(message) {
   bodyEl.appendChild(section);
 }
 
+async function openStudentModal({ id_student: studentId, code_module, code_presentation }) {
+  activeStudentRequest?.abort();
+  activeStudentRequest = new AbortController();
+  const { signal } = activeStudentRequest;
+  const params = new URLSearchParams({
+    module: code_module,
+    presentation: code_presentation,
+  });
+  const enrolmentPath = `${encodeURIComponent(studentId)}?${params}`;
+  const backdrop = document.getElementById('student-modal-backdrop');
+  const titleEl = document.getElementById('modal-student-name');
+  const metaTagsEl = document.getElementById('modal-meta-tags');
+  const bodyEl = document.getElementById('modal-drawer-body');
+
+  if (backdrop) backdrop.classList.add('open');
+  if (titleEl) titleEl.textContent = `Student #${studentId}`;
+  if (metaTagsEl) metaTagsEl.innerHTML = '';
+  if (bodyEl) bodyEl.innerHTML = `<div class="loading-state">Loading detailed records for student #${studentId}...</div>`;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/student/${enrolmentPath}`, { signal });
+    if (!res.ok) throw new Error('Student profile not found');
+
+    const data = await res.json();
+    if (signal.aborted) return;
+    renderStudentDetail(data);
+
+    try {
+      const predictionRes = await fetch(`${API_BASE}/api/model-predict/${enrolmentPath}`, { signal });
+      const predictionData = await predictionRes.json();
+      if (signal.aborted) return;
+
+      if (!predictionRes.ok) {
+        throw new Error(predictionData.detail || 'Model prediction unavailable');
+      }
       renderModelPrediction(predictionData);
     } catch (predictionError) {
+      if (signal.aborted) return;
       console.error('Model prediction error:', predictionError);
       renderModelPredictionError(
         'The trained model prediction is currently unavailable.'
@@ -910,12 +912,9 @@ function renderModelPredictionError(message) {
     }
     // Request the trained LSTM prediction separately.
     try {
-      const lstmUrl =
-        `${API_BASE}/api/lstm-predict/${studentId}` +
-        `?presentation=${encodeURIComponent(presentation)}`;
-
-      const lstmRes = await fetch(lstmUrl);
+      const lstmRes = await fetch(`${API_BASE}/api/lstm-predict/${enrolmentPath}`, { signal });
       const lstmData = await lstmRes.json();
+      if (signal.aborted) return;
 
       if (!lstmRes.ok) {
         throw new Error(
@@ -965,15 +964,17 @@ function renderModelPredictionError(message) {
         bodyEl.appendChild(section);
       }
     } catch (lstmError) {
+      if (signal.aborted) return;
       console.error('LSTM prediction error:', lstmError);
     }
   } catch (err) {
+    if (signal.aborted) return;
     console.error('Error fetching student detail:', err);
 
     if (bodyEl) {
       bodyEl.innerHTML = `
         <div style="color: var(--accent-rose); padding: 20px;">
-          Could not load student profile. Verify student ID.
+          Could not load the selected enrolment.
         </div>`;
     }
   }

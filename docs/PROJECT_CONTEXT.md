@@ -1,0 +1,75 @@
+# EduPulse AI: Early-Warning Performance Risk Classifier & Socratic Coaching Platform
+
+## Objectives and architecture
+
+EduPulse AI identifies enrolments that may benefit from early intervention. Its academic objectives are tabular XGBoost risk classification, weekly LSTM sequence classification, concept diagnostics using Bayesian Knowledge Tracing (BKT), textbook-grounded assistance aligned with VTU resources, and coaching and learning recommendations. Keep the two model scores separate and label historical `Fail` or `Withdrawn` outcomes explicitly. Both models were built from OULAD and await validation with VTU students.
+
+`server.py` exposes `server:app` and serves the same-origin vanilla frontend in `web/index.html`, `web/app.js`, and `web/style.css`. It loads the processed feature table and manifest on startup. Saved prediction artifacts load on first use. Diagnostic sessions are in memory. `src/` houses preprocessing, training, evaluation, and RAG ingestion scripts as well as runtime services. `reports/` and `notebooks/data_exploration.ipynb` hold offline evidence. The browser uses Chart.js, Marked, DOMPurify, and Google Fonts through CDNs.
+
+| Frontend section | Service and purpose |
+|---|---|
+| Overview | `GET /api/overview` for saved historical cohort and outcome statistics. |
+| Student Cohort and detail drawer | `GET /api/students` for search, filters, and pagination. `GET /api/student/{id_student}` for the selected enrolment, rule-based risk factors, coaching prompt, and proposed intervention. `GET /api/model-predict/{id_student}` and `GET /api/lstm-predict/{id_student}` display separate model predictions. All three drawer requests use `module` and `presentation` to specify the full enrolment key. |
+| Risk Simulator | `POST /api/simulate` returns an illustrative score and rule-based coaching advice from slider inputs. |
+| Cutoff Window and Feature Catalog | `GET /api/cutoff-diagnostics` and `GET /api/features` show observation-window diagnostics and feature metadata. |
+| Pipeline Audit | Static descriptions and EDA figures served under `/figures`. |
+| Textbook AI | `POST /api/rag/ask` receives a standalone question for the selected subject. |
+| Knowledge Tracing | `POST /api/cn-knowledge-tracing/sessions`, `POST /api/cn-knowledge-tracing/answer`, and `GET /api/cn-knowledge-tracing/sessions/{session_id}/mastery` power the CN diagnostic UI. `POST /api/knowledge-tracing/demo` is a standalone BKT API. |
+
+`GET /api/health` reports dataset rows, feature count, and cutoff. It is a process and dataset indicator. It cannot establish that every model, diagnostic bank, or RAG resource is available.
+
+Detail and prediction requests with partial identities remain compatible when the supplied fields match one enrolment. Multiple matches return HTTP 409 and missing enrolments return HTTP 404. Both prediction responses also identify the resolved `code_module`.
+
+## OULAD and experimental design
+
+- The Open University Learning Analytics Dataset has seven raw tables spanning 32,593 enrolments and 22 module-presentations. The retained cohort is **27,522 enrolments** after excluding 5,055 withdrawals on or before the cutoff and 16 registrations after it. The table has **70 columns and 63 predictors**. Its grain is `(id_student, code_module, code_presentation, cutoff_day)`.
+- Day 28 balances assessment coverage with time for intervention. The cutoff report records due assessments in **16/22 presentations** and **62.8% graded coverage across the original cohort**. The retained cohort has 20,067 enrolments with at least one recorded grade, or **72.91%**. These denominators answer different questions. Recorded scores are assumed available by the cutoff based on submission timing because OULAD lacks grade-release timestamps.
+- Tabular features include enrolment attributes, registration timing, assessment progress/scores, and VLE engagement. Pre-course activity and day 28 are eligible. Assessment inputs require both due date and submission by the cutoff. Weekly LSTM sequences cover days 0–27 in four steps. Inputs include VLE clicks, TMA/CMA/Exam submissions, late submissions, mean scores, and three missing-score flags. Banked assessment events are excluded from the sequence builder.
+- The target is eventual `Fail` or `Withdrawn` versus `Pass` or `Distinction`. The retained cohort has 12,143 positives. The comparison XGBoost and LSTM use 2013B/2013J (11,802) for training, 2014B (6,509) for validation, and 2014J (9,211) for held-out testing. Serving XGBoost instead trains on all 18,311 pre-2014J rows, including 2014B. Some student IDs recur across presentations. A temporal holdout does not establish performance for a completely new student population.
+
+Sources include [the feature manifest](../data/processed/feature_manifest.json), [the data-quality report](../reports/data_quality_report.md), `src/preprocess.py`, and `src/build_lstm_sequences.py`.
+
+## Model artifacts and saved results
+
+| Artifact | Role and serving behavior |
+|---|---|
+| `models/risk_classifier.joblib` | Serving XGBoost pipeline. Median and most-frequent imputation, one-hot encoding, and a 300-tree binary logistic model with maximum depth 4. The API reports a percentage and uses tier boundaries of 25%, 45%, and 70%. |
+| `models/xgboost_comparison_model.joblib` | Offline comparison pipeline with early stopping on 2014B. The saved report records 134 boosting rounds. This artifact supplies the XGBoost row of the final held-out evaluation. |
+| `models/lstm_risk_classifier.pt` | Serving and offline Weekly LSTM checkpoint. Four steps by 13 inputs, 32 hidden units, dropout 0.2, linear logit followed by sigmoid. Training statistics and score masks are applied before inference. Serving classifies at **0.50**. |
+
+The table gives the exact saved aggregate metrics. Precision, recall, and F1 use the positive class `Fail` or `Withdrawn`. Test rows use the 2014J holdout. The final thresholds were selected from the 2014B threshold sweep.
+
+| Artifact and split | Threshold | Accuracy | Balanced accuracy | Precision | Recall | F1 | ROC AUC | Average precision |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Serving XGBoost, test | 0.50 | 0.6947128433394854 | 0.679118409081147 | 0.6338347998864604 | 0.5946737683089215 | 0.6136301181643309 | 0.7536954393164929 | 0.6989423932678974 |
+| Comparison XGBoost, validation | 0.50 | 0.7119373175603011 | 0.7104743346352571 | 0.7194912341010656 | 0.6640228426395939 | 0.6906451080679756 | 0.7826597559611026 | 0.788625354884662 |
+| Comparison XGBoost, test | 0.50 | 0.6968841602431874 | 0.6812003350371547 | 0.6369843527738265 | 0.596271637816245 | 0.6159559834938102 | 0.7570671655778609 | 0.7069015279357826 |
+| Weekly LSTM, validation | 0.50 | 0.6655400215086803 | 0.6677120049173709 | 0.6328699918233851 | 0.7366751269035533 | 0.6808385867174901 | 0.7306899723889321 | 0.7146584850764026 |
+| Weekly LSTM, test | 0.50 | 0.6532406904787754 | 0.6573123909079195 | 0.561770535124422 | 0.6793608521970705 | 0.6149951783992286 | 0.6987689190561168 | 0.5841656512017014 |
+| Comparison XGBoost, final test | 0.40 | 0.67354250352839 | 0.6819634426824839 | 0.5793044953350297 | 0.7275632490013315 | 0.6450242002124896 | 0.7570671655778609 | 0.7069015279357826 |
+| Weekly LSTM, final test | 0.45 | 0.6381500379980458 | 0.6540392135998532 | 0.5410825545171339 | 0.7400798934753662 | 0.6251265324485434 | 0.6987689190561168 | 0.5841656512017014 |
+
+[Serving XGBoost](../reports/risk_model_metrics.json), [comparison XGBoost](../reports/xgboost_comparison_metrics.json), [LSTM](../reports/lstm_model_metrics.json), [validation threshold sweep](../reports/model_threshold_analysis.csv), and [final held-out results](../reports/final_test_evaluation.json) include the underlying metrics and confusion matrices. The verified local 6516 / AAA / 2014J example produced **18.6% Low Risk** for serving XGBoost and **46.6% On Track** for LSTM. The repository has no saved VTU validation, subgroup performance audit, or calibration study.
+
+## Knowledge tracing and coaching
+
+`src/knowledge_tracing.py` uses initial mastery **0.20**, learning **0.15**, guess **0.20**, and slip **0.10**. It computes the Bayesian posterior from the answer and then applies learning. `src/cn_knowledge_tracing.py` keeps independent, four-decimal concept scores. `src/cn_diagnostic_service.py` uses two minimum attempts and mastery of **0.70** for each prerequisite to be considered ready. Feedback includes the correct option and explanation after submission.
+
+The local VTU Computer Networks bank has **53 questions across 17 concepts**. Modules 1 and 2 are the UI scope, with 14 and 32 questions respectively. The local bank also has five questions in Module 3 and two in Module 4. The service depends on two ignored local JSON inputs, `data/processed/cn_diagnostic_questions.json` and `data/processed/cn_concept_catalog.json`. Their content is curated demonstration material pending faculty verification. Session state is process-local. Unscoped sessions have report-filter and module validation gaps, and some prerequisites cross module boundaries.
+
+Current coaching consists of rule-based prompts and actions in the drawer and simulator, plus concept feedback and readiness recommendations in the CN diagnostic. Adaptive multi-turn coaching linked to mastery remains outstanding. OULAD has assessment-level results without item-level concept labels. The mapping workbook and validator are scaffolding. Preserve their verification requirement and avoid inventing OULAD concept mappings.
+
+## RAG and faculty feedback
+
+- `src/extract_rag_pdfs.py` uses PyMuPDF and Tesseract for native extraction and OCR. `src/chunk_rag_documents.py` slices text within each PDF page into 1,000-character chunks with 150 characters of overlap. `src/embed_rag_chunks.py` produces normalized `all-MiniLM-L6-v2` embeddings. The verified local index has **5,287 chunks** with **384-dimensional** embeddings.
+- `src/rag_gemini.py` combines semantic scores with BM25 using Reciprocal Rank Fusion and a circuit-switching query adjustment. It filters by subject and uses the selected passages as context. The generation chain in current source is **Groq**, then **OpenRouter**, then **retrieved passages only**. Gemini belongs to earlier experiments and survives in the filename, import, and some error wording. The OpenRouter branch references `urllib.request` without an import. Live provider behavior and retrieval relevance remain unverified.
+- The prompt requests GitHub-Flavored Markdown and claim citations in the form `[Source: filename, PDF page: number]`. References are derived from retrieved passages. Claim-to-page consistency is unchecked. The frontend parses Markdown with Marked, sanitizes with DOMPurify, and deduplicates references by filename and PDF page. Local answer samples contain mojibake, and the backend repairs only specific sequences. The UI also treats a successful backup provider result as retrieval-only.
+- Faculty reported that the dark-purple theme and generated answers are difficult to read. The current CSS uses dark navy surfaces with indigo accents and muted answer prose. The next design iteration should improve typography, contrast, structure, Markdown, citations, and mobile usability while reusing the retrieval pipeline. Navigation currently disappears on narrow screens.
+
+## Deployment, governance, and historical scope
+
+The repository is `Intellectual912/EduPulse-AI` on GitHub. The user identifies Render Free as the current deployment platform. The source supports Uvicorn through `server:app`, and `python server.py` honors Render's `PORT`. The repository has no checked-in Render blueprint or verified build configuration. The deployed revision and provisioning method for ignored CN and cutoff assets remain unverified. The runtime dependency file records Python 3.12.10 as the development environment, while the Milestone 1 README records preprocessing under 3.13.16.
+
+The tracked deployment bundle includes student-level OULAD features, LSTM metadata, and textbook excerpts. Review public data exposure, access controls, and redistribution permissions before a broader release. Use permitted textbook and syllabus sources and retain dataset attribution. Reassess score availability, fairness, and generalization before real interventions.
+
+Historical requirements include CN Modules 3–5 and Theory of Computation and Information Retrieval diagnostics, subject to final scope confirmation. The faculty demonstration target is **18 December 2026**. This document records decisions supplied for this checkpoint and evidence available in the repository. Earlier conversation history and live deployment settings may contain additional decisions.
