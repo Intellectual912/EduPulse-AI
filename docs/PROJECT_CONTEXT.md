@@ -114,4 +114,25 @@ The repository is `Intellectual912/EduPulse-AI` on GitHub. The user identifies R
 
 The tracked deployment bundle includes student-level OULAD features, LSTM metadata, and textbook excerpts. Review public data exposure, access controls, and redistribution permissions before a broader release. Use permitted textbook and syllabus sources and retain dataset attribution. Reassess score availability, fairness, and generalization before real interventions.
 
-Historical requirements include CN Modules 3–5 and Theory of Computation and Information Retrieval diagnostics, subject to final scope confirmation. The faculty demonstration target is **18 December 2026**. This document records decisions supplied for this checkpoint and evidence available in the repository. Earlier conversation history and live deployment settings may contain additional decisions.
+## Recovered faculty requirements and milestones
+
+These requirements come from the October and November discussion summary supplied for this checkpoint and the repository record. Earlier conversations may contain additional decisions. [Current completion and release checklist](PROJECT_STATUS.md#remaining-work-checklist).
+
+1. Sequential early-warning risk classification.
+2. Concept-level Knowledge Tracing that identifies prerequisite gaps.
+3. Syllabus-grounded Socratic coaching, customized micro-learning schedules, and diagnostic practice questions.
+4. Interactive student and faculty dashboards, a GitHub repository, and a public deployment.
+
+| Original 2026 milestone | Scope |
+|---|---|
+| 20 October | Dataset and features |
+| 10 November | Risk classifier |
+| 1 December | Personalized guidance |
+| 18 December | Dashboards, repository, and deployment. This is also the faculty demonstration target. |
+
+### Planned extensions
+
+- Theory of Computation diagnostics are a planned extension. The indexed BCS503 textbook provides a starting point for a module-level audit.
+- Information Retrieval diagnostics are a planned extension contingent on adequate, permitted academic sources. The indexed introduction is insufficient for the full BAI515B scope.
+- Textbook figure and diagram retrieval was explicitly deferred until after the presentation. Proceed only if the feasibility review demonstrates reliable retrieval and attribution from permitted sources.
+- Mathematical notation rendering improvements are a planned extension.

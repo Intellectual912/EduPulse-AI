@@ -1,6 +1,6 @@
 # EduPulse AI project status
 
-- **Checkpoint** 8 December 2026
+- **Checkpoint** 9 December 2026
 - **Development branch** `dev/edupulse-stabilization`
 - **Baseline commit** `8784a62f401981f1ae71c1045e5cb7514f0e7758` on `master`
 - **Faculty demonstration target** 18 December 2026
@@ -24,7 +24,8 @@
 - **Saved five-module CN code checkpoint** `c4d8e112eb4fdf556ceb1cd475b5d1775633ad6c` on `dev/edupulse-stabilization`, with message `Expand Computer Networks diagnostic coverage across five modules`. The Git commit contains application code, tests, and documentation. The expanded banks are preserved separately in the ignored private checkpoint.
 - **Saved session-guided coaching checkpoint** `74911e185a62f5c6df7e3c45208d9522c7d30b22` on `dev/edupulse-stabilization`, with message `Integrate mastery-driven study recommendations with Textbook AI`.
 - **Saved RAG grounding checkpoint** `2a7bc62efe4fdc7d25c14eff70e0a787f59741fb` on `dev/edupulse-stabilization`, with message `Evaluate RAG retrieval and strengthen citation grounding`. It includes the benchmark and source metadata checks.
-- **Current task** Model reporting, feature metadata, and simulator labeling are implemented and verified locally. The ML reporting changes remain uncommitted for review. The faculty-facing deployment is unchanged.
+- **Saved ML reporting checkpoint** `3e50be3483afecdffa3d62bbf9dfff1a0db77231` on `dev/edupulse-stabilization`, with message `Align model evaluation reporting and feature metadata`. It includes the verified model labels, feature metadata, simulator explanations, and regression evidence.
+- **Current task** Preserve the development history and record the recovered faculty requirements. This branch is the review checkpoint for the remaining work. The faculty-facing deployment was outside this checkpoint.
 
 ## Deployment resource inventory
 
@@ -122,18 +123,47 @@ These are the historically reported settings. The current hosted revision, setti
 - Headless Chrome at **1440 × 1000** and **390 × 844** exercised all three drawer examples, the 63-feature catalog and its search, the five held-out rows, and the simulator controls. The document had no horizontal overflow. The browser and loopback server were stopped. No external AI provider requests were made.
 - OULAD lacks grade-release timestamps, so eligible recorded scores are treated as available at cutoff. The chronological split permits repeated student IDs across presentations. Independent calibration, subgroup validity, and external validation with VTU students remain unestablished.
 
-## Roadmap
+## Remaining work checklist
 
-| Priority | Work |
-|---|---|
-| 1 | Enrolment identity is fixed and regression-tested locally. Include both demonstrated enrolments in browser and deployment acceptance checks once authorized. |
-| 2 | Confirm rights and a private provisioning route for the CN banks, then compare current Render settings with the documented expectations and verify the approved deployment. Review student-level data access and textbook redistribution permissions before broader exposure. |
-| 3 | Review the saved unified UI on the faculty demonstration display. Broaden the RAG benchmark and assess claim-to-passage support and live provider abstention separately. |
-| 4 | The Sections menu and all eight sections passed the local Chrome mobile walkthrough. Confirm the demonstration layout in the intended browser and display setup. |
-| 5 | Model reporting and product labels are aligned and verified locally. When permitted data are available, assess grade-release availability, performance for previously unseen students, probability calibration, and transfer to a VTU cohort. |
-| 6 | Review the five-module draft and study prompts with faculty. Validate concept and prerequisite mappings and plan practical assessment and piloting. Persistent tutoring and TOC/IR scope remain separate work. |
-| 7 | Prepare final academic deliverables for the 18 December 2026 demonstration. Reconcile the README with the application, cite the exact saved metrics, document limitations and data permissions, and rehearse the faculty demonstration. |
+Use this section as the release checklist for the [recovered faculty requirements and milestones](PROJECT_CONTEXT.md#recovered-faculty-requirements-and-milestones). **Completed** means verified at the scope stated here. **Partial** means the current evidence covers only part of the requirement. **Pending** entries need work or acceptance evidence. **Deferred** entries are outside this release checklist's core scope.
 
-**Recommended next development task** Review the 18 December demonstration materials against the reproduced metrics and serving rules so the application, slides, and academic report make the same claims.
+### Original faculty scope
+
+| Requirement | Status | Evidence and next step |
+|---|---|---|
+| Sequential early-warning risk classification | Completed locally | Weekly LSTM and tabular XGBoost serve separate day-28 scores. Saved held-out metrics reproduced and all three enrolment examples verified. Use the documented OULAD and calibration limitations in the report and demonstration. |
+| Concept Knowledge Tracing and prerequisite gaps | Partial | Sessions, mastery and prerequisites work across all five local CN modules. Faculty verification, approved bank provisioning and assessment persistence review are open. |
+| Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | Session evidence can prepare a Textbook AI prompt for review and submission. Personalized schedules, grounded practice generation and interactive Socratic hints remain open. |
+| Student and faculty dashboards, GitHub repository and public deployment | Partial | The local dashboard and GitHub repository exist. Verify student and faculty workflows separately, data access, and the approved public deployment. The current live revision and hosting settings remain unverified. |
+
+### Core delivery and acceptance
+
+| Work | Status | Acceptance evidence to record |
+|---|---|---|
+| Personalized micro-learning and study schedule generation | Pending | A student can review a dated plan tied to assessed concepts, prerequisite gaps, and available study time. Clearly distinguish insufficient assessment evidence. |
+| Grounded diagnostic and practice-question generation | Partial | Curated CN diagnostics exist. Verify generated practice questions and answer keys against approved syllabus-aligned evidence before use. |
+| Socratic hints and interactive guided learning | Partial | Prefilled prompts support reasoning and self-checks. Verify staged hints and follow-up interactions with students. |
+| Risk-to-diagnostic-to-coaching flow | Partial | Enrolment lookup and diagnostic-to-coaching handoff are verified locally. Establish and exercise the complete flow, keeping OULAD risk and CN assessment evidence separate. |
+| Student and faculty workflows | Pending | Run separate student and faculty task walkthroughs, covering mobile navigation, faculty demo display, permissions, and failure states. |
+| Assessment persistence review | Pending | Define persistence, restart behavior, data retention and access requirements. Current BKT sessions are in memory. |
+| RAG comparisons and evidence gaps | Partial | Expand the local benchmark beyond 16 queries and check complete comparative evidence and appropriate abstention. |
+| Claim-level citation accuracy | Partial | Citation page metadata is checked. Review each material claim against its cited passage in a held-out answer set. |
+| Genuine provider fallback | Pending | Local mocks verify response handling. When authorized, observe a real fallback from the primary to the backup provider and capture sanitized evidence. |
+| Faculty verification of CN diagnostic content | Pending | Review item accuracy, difficulty, distractors, mappings, and prerequisites using the private 115-row review file. Obtain sign-off before labeling items verified. |
+| Content redistribution and private bank provisioning | Pending | Establish rights for instructional content and textbook excerpts. Approve a private mechanism to provision both ignored CN files and verify it from a clean deployment. |
+| Security and deployment readiness | Pending | Review access controls, student-level exposure, credential handling, and public data scope. Verify Render settings, revision and behavior after release authorization. |
+| Final integration testing and repository cleanup | Pending | Exercise the approved release from a clean snapshot and compare with the demo environment. Inventory then resolve temporary files with their owner. |
+| Report, PPT, architecture diagrams, demonstration and viva | Pending | Align academic claims with the verified metrics and serving criteria, document limitations and permissions, and rehearse the 18 December presentation and viva. |
+
+### Planned extensions
+
+| Extension | Status | Dependency |
+|---|---|---|
+| TOC diagnostics | Deferred from core release | Audit the BCS503 source by module and confirm academic scope. |
+| IR diagnostics | Deferred from core release | Obtain adequate, permitted BAI515B sources beyond the indexed introduction. |
+| Textbook figure and diagram retrieval | Deferred until after presentation | Establish reliable retrieval and attribution with approved sources. |
+| Mathematical notation rendering | Deferred from core release | Verify notation fidelity and accessible rendering when prioritized. |
+
+**Recommended next development task** Define and implement a session-scoped personalized micro-learning schedule from verified CN mastery and prerequisite evidence. The current coaching recommendations provide the evidence and next steps for the plan.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.
