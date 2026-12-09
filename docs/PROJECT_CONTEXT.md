@@ -158,6 +158,8 @@ For a supervised prototype, in-memory state avoids storing learner answers or fr
 
 The tracked deployment bundle includes student-level OULAD features, LSTM metadata, and textbook excerpts. Runtime access flags do not change what a Git checkout contains. Public release also requires an approved data and content inventory, access controls for restricted views, and permission to transmit relevant passages to external providers. Preserve OULAD attribution and reassess score availability, fairness, and generalization before real interventions. [Release audit and inventory](PROJECT_STATUS.md#release-audit)
 
+The [demonstration runbook](DEMO_PROFILE.md) defines the proposed local development, supervised faculty demo, and restricted public preview configurations. It records the tested one-worker startup with generation disabled and distinguishes the mocked practice rehearsal from genuine provider use.
+
 ## Recovered faculty requirements and milestones
 
 These requirements come from the October and November discussion summary supplied for this checkpoint and the repository record. Earlier conversations may contain additional decisions. [Current completion and release checklist](PROJECT_STATUS.md#remaining-work-checklist).

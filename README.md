@@ -55,6 +55,8 @@ through `EDUPULSE_CN_RESOURCES_DIR` or the default ignored `data/processed/` loc
 Enable `EDUPULSE_ENABLE_AI=1` only when the model cache and permitted provider configuration
 are ready. [Runtime checks and private provisioning](docs/PROJECT_STATUS.md#release-audit)
 
+For a faculty rehearsal, use the [supervised demonstration profile](docs/DEMO_PROFILE.md).
+
 Use the offline commands below only to reproduce research or pipeline outputs. Routine
 application startup does not require the raw OULAD archive or a new training run.
 
