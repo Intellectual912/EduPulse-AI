@@ -56,7 +56,9 @@ def client(tmp_path, monkeypatch):
         path.write_text(json.dumps(content), encoding="utf-8")
         monkeypatch.setattr(cn_diagnostic_service, setting, path)
 
-    monkeypatch.setattr(server, "CN_SESSIONS", {})
+    monkeypatch.setenv("EDUPULSE_ENABLE_AI", "1")
+    monkeypatch.setattr(server, "CN_SESSIONS", server.SessionStore())
+    monkeypatch.setattr(server, "AI_BUDGET", server.GenerationBudget())
     with TestClient(server.app) as test_client:
         yield test_client
 
@@ -115,7 +117,7 @@ def test_module_sessions_issue_and_grade_only_their_own_questions(
 def test_invalid_module_does_not_create_a_session(client, module, status):
     response = client.post(f"{CN_API}/sessions", json={"module": module})
     assert response.status_code == status
-    assert server.CN_SESSIONS == {}
+    assert len(server.CN_SESSIONS) == 0
 
 
 @pytest.mark.parametrize(("question_id", "option", "message"), [

@@ -211,10 +211,12 @@ def test_saved_mojibake_patterns_repaired_without_reencoding_valid_unicode(provi
 
 
 def test_rag_503_does_not_misidentify_the_provider(monkeypatch):
+    monkeypatch.setenv("EDUPULSE_ENABLE_AI", "1")
     class TemporarilyUnavailable(Exception):
         code = 503
 
     def unavailable(**kwargs):
+        assert kwargs["provider_timeout"] == 12
         raise TemporarilyUnavailable("mock upstream outage")
 
     monkeypatch.setattr(rag_gemini, "ask_question", unavailable)

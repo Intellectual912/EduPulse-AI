@@ -4,6 +4,7 @@
  */
 
 const API_BASE = window.location.origin;
+const CN_EXPIRED_MESSAGE = 'This diagnostic session expired or is unavailable. Start a new session to continue. Previous progress cannot be restored.';
 
 // State management
 const state = {
@@ -464,7 +465,9 @@ async function loadStudents() {
     }
 
     const res = await fetch(`${API_BASE}/api/students?${params.toString()}`);
-    if (!res.ok) throw new Error('Failed to fetch students');
+    if (!res.ok) throw new Error(res.status === 503
+      ? 'Individual enrolment data is disabled or unavailable on this instance.'
+      : 'Error loading student data. Please try again.');
     const data = await res.json();
 
     renderStudentsTable(data.students);
@@ -482,7 +485,8 @@ async function loadStudents() {
   } catch (err) {
     console.error('Error loading students:', err);
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="11" class="loading-cell" style="color: var(--accent-rose);">Error loading student data. Check backend connection.</td></tr>`;
+      tbody.innerHTML = '<tr><td colspan="11" class="loading-cell" role="status"></td></tr>';
+      tbody.rows[0].cells[0].textContent = err.message;
     }
   }
 }
@@ -1657,7 +1661,16 @@ function initCNPractice(getSessionId) {
         return;
       }
       if (response.status === 404) {
-        setStatus('This concept or diagnostic session is unavailable. Return to your study plan.', 'error');
+        const data = await response.json().catch(() => null);
+        if (signal.aborted) return;
+        setStatus(data?.detail === 'Diagnostic session not found or expired.'
+          ? CN_EXPIRED_MESSAGE : 'This concept is unavailable. Return to your study plan.', 'error');
+        return;
+      }
+      if (response.status === 429 || response.status === 503) {
+        const data = await response.json().catch(() => null);
+        if (!signal.aborted) setStatus(typeof data?.detail === 'string'
+          ? data.detail : outcomes.generation_unavailable, 'error');
         return;
       }
       if (!response.ok) throw new Error();
@@ -1742,7 +1755,11 @@ function initCNPractice(getSessionId) {
           return;
         }
       }
-      if ([404, 409].includes(response.status)) {
+      if (response.status === 404) {
+        setStatus(CN_EXPIRED_MESSAGE, 'error');
+        return;
+      }
+      if (response.status === 409) {
         clearItem();
         setStatus('This question is no longer active. Generate another question to continue.', 'error');
         return;
@@ -1950,7 +1967,7 @@ function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
         body: JSON.stringify(inputs),
       });
       if (!response.ok) {
-        if (response.status === 404) throw new Error('This diagnostic session has expired. Start a new session.');
+        if (response.status === 404) throw new Error(CN_EXPIRED_MESSAGE);
         if (response.status === 422) throw new Error('Choose a valid date and one of the available study durations.');
         throw new Error('Your plan could not be generated. Please try again.');
       }
@@ -2161,7 +2178,7 @@ function initKnowledgeTracing() {
       );
 
       if (!response.ok) {
-        throw new Error('Could not load mastery report.');
+        throw new Error(response.status === 404 ? CN_EXPIRED_MESSAGE : 'Could not load mastery report.');
       }
 
       const data = await response.json();
@@ -2260,7 +2277,7 @@ function initKnowledgeTracing() {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data.detail || 'Could not start session.');
+        throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not start session.');
       }
 
       if (!data.session_id || !data.questions?.length) {
@@ -2281,12 +2298,12 @@ function initKnowledgeTracing() {
       resumeButton.textContent = `Resume Module ${sessionModule} session`;
 
       status.textContent =
-        'Diagnostic session started. Initial mastery is an estimate, not a measured score.';
+        'Diagnostic session started. Mastery estimates and practice are saved only for this session.';
 
       questionContainer.hidden = false;
       renderQuestion();
     } catch (error) {
-      status.textContent = `Error: ${error.message}${sessionId ? ' Your current session is still available.' : ''}`;
+      status.textContent = `Error: ${error.message}${sessionId ? ' Your displayed progress has been kept.' : ''}`;
     } finally {
       startButton.disabled = false;
       startButton.textContent = sessionId ? 'Start a new diagnostic' : 'Start diagnostic session';
@@ -2337,7 +2354,8 @@ function initKnowledgeTracing() {
       if (signal.aborted) return;
 
       if (!response.ok) {
-        throw new Error(data.detail || 'Could not submit answer.');
+        if (response.status === 404) throw new Error(CN_EXPIRED_MESSAGE);
+        throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not submit answer.');
       }
 
       answered = true;

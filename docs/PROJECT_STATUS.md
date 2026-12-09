@@ -29,7 +29,8 @@
 - **Saved study planner checkpoint** `ce358d73ebe45a82b8aab3b9db5fe90a0708a6ce`, with message `Implement evidence-based personalized micro-learning schedules`. It is local on `dev/edupulse-stabilization`.
 - **Saved grounded practice checkpoint** `2c8645c19b0f2b4dd76ee388b18af061d275b83b`, with message `Implement and validate textbook-grounded interactive practice`. The four acceptance artifacts were copied to a private local evidence directory outside Git and verified by SHA-256.
 - **Saved Socratic checkpoint** `5c58e3f0973410f64082356dfd0553c0ce4cde9b`, with message `Integrate structured Socratic guided learning`.
-- **Current task** Risk-to-learning integration between the cohort drawer and the independent VTU Computer Networks learner workflow. The integration changes remain uncommitted for review.
+- **Saved risk-to-learning checkpoint** `dc3f47cc9026395ad9bdfc57f21e574511504869`, with message `Connect academic risk analytics with the guided learning workflow`. The checkpoint contains the integration, frontend regressions and project documentation.
+- **Current task** Release-readiness audit and local hardening. The new changes remain uncommitted for review. [Local verification and release blockers](#release-audit)
 
 ## Deployment resource inventory
 
@@ -198,6 +199,52 @@ The full suite passed **202/202 pytest cases in 18.50 s**, **36/36 Node regressi
 
 The full suite passed **202/202 pytest** in **20.12 s**, **40/40 Node regressions** and JavaScript syntax checking. Localhost API verification passed **61/61** checks. Headless Chrome verified **1440 × 1000**, **1920 × 1080**, and **390 × 844**. It went from the cohort drawer through a Module 1 diagnostic, mastery, a study plan, grounded practice, and guided feedback. It checked keyboard navigation, long-text wrapping, model outage recovery, preservation across an enrolment switch, confirmation cancellation, and no horizontal overflow. All three reference prediction pairs matched their existing values: 18.6% / 46.6% for `6516 / AAA / 2014J`, 90.7% / 59.2% for `80329 / CCC / 2014J`, and 46.4% / 34.7% for `80329 / DDD / 2014J` (XGBoost / LSTM). Provider transports were mocked. Live provider quality, academic verification, and release acceptance remain open.
 
+## Release audit
+
+The local candidate is ready for supervised demonstration with approved inputs. Public release remains blocked by access and redistribution decisions, academic acceptance, genuine provider review, and hosted verification.
+
+### Findings and corrections
+
+| Severity | Confirmed finding | Correction and remaining scope |
+|---|---|---|
+| High | Four unauthenticated routes exposed individual OULAD enrolments or model scores, and the detail route returned the whole feature row. | Individual enrolment access defaults off. Opt-in detail output is limited to fields used by the demo and its existing guidance. A public role/access policy and decision on the tracked student-level artifacts remain open. |
+| High | Unauthenticated Textbook AI and practice generation could consume provider resources. Ordinary Textbook AI lacked the practice path's bounded deadlines. | Generation defaults off. When enabled, a shared process budget admits two concurrent requests and 12 starts per rolling minute. Both providers get individual 12-second deadlines. Caller-level access, quotas, abuse monitoring and cost controls remain release decisions. |
+| Medium | Diagnostic sessions accumulated indefinitely. | Added a configurable 30-minute idle timeout and 64-slot ceiling. Active requests hold leases, creation reserves capacity, and one practice item is retained per session. Existing sessions are not evicted to make room. The browser reports expiry and requires an explicit restart. |
+| Medium | Wildcard credentialed CORS was configured despite a same-origin UI. Student search interpreted input as a regular expression, and malformed searches could fail. | Removed CORS middleware, switched to bounded literal search, and limited sorting to demonstration fields. API validation bounds request bodies and relevant inputs, and responses carry `Cache-Control: no-store`. |
+| Medium | Some model and textbook failures returned exception text. Unreadable CN JSON could surface an internal error. | API failures give generic explanations while relevant logs record error types. Validation errors omit request values. Unreadable diagnostic resources return HTTP 503. The direct local launcher disables request logs to avoid logging session-bearing URLs. |
+| Release concern | Opaque UUID session IDs are bearer-style handles. A caller who knows a handle can use it, and anonymous callers can fill the process quota. | No learner identity or authentication was added. Keep restricted workflows behind approved access controls, enforce request limits at the access boundary, and keep session handles out of logs and screenshots. |
+| Release concern | The browser loads CDN scripts and fonts, including an unpinned Marked URL. Data renderers trust committed dataset values and reports. | Generated and learner-entered text uses text nodes, or sanitized Markdown with a plain-text fallback. No user-controlled HTML path was found in the reviewed workflow. Review dependency pinning, integrity, and browser security policy before public release. |
+
+Default unauthenticated access includes the dashboard, figures, OpenAPI and interactive docs, health, aggregate overview and cutoff data, the feature catalog, model evaluation, and the risk and BKT simulators. Provisioning the CN banks makes the corresponding diagnostic routes usable. The individual enrolment and model prediction routes and both AI generation entry points require explicit opt-in. Public release needs a decision about each enabled surface.
+
+### Clean snapshot and private provisioning
+
+- The audit archived the local checkpoint and overlaid only the changed runtime files. The **19-check** clean run passed in **1.96 s** using `python -B server.py` on a dynamically assigned loopback port. It served 27,522 rows, 63 predictors, populated cutoff diagnostics, model reports and static files. CN modules and creation returned HTTP 503 with the resource message. Individual enrolment routes and AI generation remained disabled. The tracked files outside the static mounts were unavailable over HTTP.
+- The **30-check** run passed in **2.67 s** using one Uvicorn worker. It used hash-verified temporary copies of the two CN JSON files outside the archived checkout. `EDUPULSE_CN_RESOURCES_DIR` resolved both files, all five modules opened, and their inventory totaled 115 questions. The 6516 reference pair matched with enrolment access enabled. Health showed the RAG index files present. Generation remained disabled in both runs. Both listeners stopped and the smoke command exited **0**.
+- The supported local method is an absolute, access-restricted directory containing `cn_concept_catalog.json` and `cn_diagnostic_questions.json`. Keep a SHA-256 manifest and verify inventory after startup. On approved hosting, Render documents secret files under `/etc/secrets`, with a 1 MB combined limit per service or environment group. The two current banks total about 115 kB. An approved administrator would set `EDUPULSE_CN_RESOURCES_DIR=/etc/secrets` and verify hosted permissions, hashes and module readiness. This mechanism was verified in documentation only. Render Free has an ephemeral filesystem and does not support persistent disks. [Render secret files](https://render.com/docs/configure-environment-variables#secret-files) · [Render Free limitations](https://render.com/docs/free)
+- For any approved Render candidate, verify the selected revision, set `PYTHON_VERSION=3.12.10`, build with `python -m pip install -r requirements.txt`, and start with `uvicorn server:app --host 0.0.0.0 --port "$PORT" --workers 1 --no-access-log`. Use `/api/health` for liveness, inspect its access and resource flags, and verify enabled routes separately. Provision the existing MiniLM embedding model through an approved cache path or controlled setup before enabling RAG. The development check used the existing offline cache. A Linux build, cold start, rendered charts from the public CDN, and actual Render settings remain unverified in this audit. [Render Python version](https://render.com/docs/python-version) · [Render port binding](https://render.com/docs/web-services#port-binding)
+
+### Content and publication inventory
+
+| Asset | Disposition before broader release |
+|---|---|
+| Original FastAPI, diagnostic, frontend and test code | Tracked. Confirm project ownership and an intentional code license. The audited checkout has no standalone license file. Review third-party component notices as part of packaging. |
+| XGBoost and Weekly LSTM model files, including the offline comparison artifact | Tracked. Document training provenance and distribution approval. Serving loads trusted artifacts from disk. Keep artifacts outside user upload and static mounts. |
+| OULAD-derived `student_features.csv`, LSTM metadata and sequence arrays | Tracked baseline student-level data. Confirm permitted distribution and public access despite source anonymization. Decide whether a release can use aggregates or separately approved demonstration data. |
+| Cutoff table, aggregate evaluation reports, and figures | Tracked. Keep OULAD attribution, verify aggregate disclosure risks, and preserve metric, cutoff and population limitations. |
+| `rag_chunks.jsonl` and `rag_embeddings.npy` | Tracked derivatives of textbooks and syllabi. Confirm rights for each indexed source, excerpt redistribution, derived embeddings and provider transmission. The chunks include source text. |
+| Raw OULAD, original PDFs, CN bank/catalog, private review CSV and acceptance evidence | Local or ignored. Keep outside the release checkout and public static paths. Obtain academic sign-off and permission before hosting or uploading private CN files. |
+
+Source attribution for OULAD is Kuzilek, Hlosta and Zdrahal, under CC BY 4.0. The license applies to the source dataset. Permissions and access decisions for the intended release still need to be documented. [OULAD dataset and license](https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset) · [Dataset paper](https://doi.org/10.1038/sdata.2017.171)
+
+### Local verification and workspace inventory
+
+- **Targeted checkpoint acceptance** **14/14** security tests passed in **7.18 s**, **217/217** full pytest cases passed in **19.40 s**, and **41/41** Node tests and JavaScript syntax checking passed. The review found that a validation error could still echo an unexpected request key. Validation now suppresses that key while retaining the error category and parent field. Tests also cover a body larger than its declared length and release of a generation slot on error, timeout or cancellation. Each attempt still counts toward the rolling admission limit.
+- **213/213 pytest** in **16.77 s**, exit **0**, with `python -B -m pytest -p no:cacheprovider tests -q --basetemp <task-temp>`. **41/41 Node tests** in **0.106 s**, exit **0**, and `node --check web/app.js` passed. The first Node run found an outdated assertion promising session availability on a failed restart. The regression now verifies displayed progress preservation and the explicit expiry message.
+- **64/64 localhost integration checks** in **1.83 s**, exit **0** with the Chrome harness. They covered five diagnostic modules, plan and mastery invariance, active and stale practice, backup and failure responses, reference predictions, and timed expiry. Both AI transports were mocked. Practice retrieval used the existing local index. Actual scores for the three reference XGBoost/LSTM pairs were **18.6% / 46.6%**, **90.7% / 59.2%**, and **46.4% / 34.7%**.
+- Headless Chrome completed the risk-to-learning workflow at **1440 × 1000**, **1920 × 1080**, and **390 × 844** in **6.77 s**, **6.48 s**, and **6.48 s**, respectively. It exercised diagnostic evidence, the study plan, correct and incorrect practice, graduated hints, answer revision, keyboard controls, long-text wrapping, missing model behavior, and expiry followed by explicit restart. No page-level horizontal overflow or automatic Textbook AI calls were observed. External browser URLs were blocked for this run.
+- The original untracked files remain in place. Review `cn_module2_questions_import.json` as private instructional material. Review `find_semester_subjects.py`, `inspect_aiml_scheme.py`, `inspect_rag_text.py`, and `validate_rag_chunks.py` with their owner before retaining or retiring them as local utilities. Review `rag_final_test.txt`, `rag_final_test2.txt`, `rag_final_verified.txt`, `rag_raw_answer.txt`, and `rag_repaired_answer.txt` privately as working outputs before deciding their retention. No pre-existing working file was moved or removed.
+
 ## Remaining work checklist
 
 Use this section as the release checklist for the [recovered faculty requirements and milestones](PROJECT_CONTEXT.md#recovered-faculty-requirements-and-milestones). **Completed** means verified at the scope stated here. **Partial** means the current evidence covers only part of the requirement. **Pending** entries need work or acceptance evidence. **Deferred** entries are outside this release checklist's core scope.
@@ -207,7 +254,7 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Requirement | Status | Evidence and next step |
 |---|---|---|
 | Sequential early-warning risk classification | Completed locally | Weekly LSTM and tabular XGBoost serve separate day-28 scores. Saved held-out metrics reproduced and all three enrolment examples verified. Use the documented OULAD and calibration limitations in the report and demonstration. |
-| Concept Knowledge Tracing and prerequisite gaps | Partial | Sessions, mastery and prerequisites work across all five local CN modules. Faculty verification, approved bank provisioning and assessment persistence review are open. |
+| Concept Knowledge Tracing and prerequisite gaps | Partial | Sessions, mastery and prerequisites work across all five local CN modules. Faculty verification, approved hosted provisioning and the durable-progress decision remain open. |
 | Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | The dated plan, editable Textbook AI handoff, and guided practice flow work locally. Live question quality, faculty acceptance, and adaptive tutoring remain open. |
 | Student and faculty dashboards, GitHub repository and public deployment | Partial | The local dashboard and GitHub repository exist. Verify student and faculty workflows separately, data access, and the approved public deployment. The current live revision and hosting settings remain unverified. |
 
@@ -220,14 +267,14 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Socratic hints and interactive guided learning | Implemented locally | Guided practice supports an initial prediction, graduated reasoning prompts, revision and reflection. Review question accuracy, hint usefulness, and learner interaction before release. |
 | Risk-to-diagnostic-to-coaching flow | Completed locally | The faculty demonstration drawer and independent learner workspace are linked. The local flow covers diagnostics, mastery, personalized planning, and practice or guided learning. Faculty, student, and release acceptance remain open. |
 | Student and faculty workflows | Pending | Run separate student and faculty task walkthroughs, covering mobile navigation, faculty demo display, permissions, and failure states. |
-| Assessment persistence and session expiry | Pending | Define persistence, expiry, restart behavior, data retention and access requirements. Current BKT and practice sessions are in memory. |
+| Assessment persistence and session expiry | Partial | Idle expiry, capacity, lease safety and restart recovery were verified for the in-memory prototype. Define the actual need and governance for durable assessment progress. |
 | RAG comparisons and evidence gaps | Partial | Expand the local benchmark beyond 16 queries and check complete comparative evidence and appropriate abstention. |
 | Claim-level citation accuracy | Partial | Citation page metadata is checked. Review each material claim against its cited passage in a held-out answer set. |
 | Genuine provider fallback | Pending | Local mocks verify response handling. When authorized, observe a real fallback from the primary to the backup provider and capture sanitized evidence. |
 | Faculty verification of CN diagnostic content | Pending | Review item accuracy, difficulty, distractors, mappings, and prerequisites using the private 115-row review file. Obtain sign-off before labeling items verified. |
 | Content redistribution and private bank provisioning | Pending | Establish rights for instructional content and textbook excerpts. Approve a private mechanism to provision both ignored CN files and verify it from a clean deployment. |
-| Security and deployment readiness | Pending | Review access controls, student-level exposure, credential handling, and public data scope. Verify Render settings, revision and behavior after release authorization. |
-| Final integration testing and repository cleanup | Pending | Exercise the approved release from a clean snapshot and compare with the demo environment. Inventory then resolve temporary files with their owner. |
+| Security and deployment readiness | Partial | Default exposure, resource bounds and clean startup were tested locally. Approve public data scope and access controls, then verify the intended Render revision and settings. |
+| Final integration testing and repository cleanup | Partial | Exercised both clean snapshot modes and inventoried working files. Accept student and faculty workflows separately, compare hosted behavior when authorized, and resolve local files with their owner. |
 | Report, PPT, architecture diagrams, demonstration and viva | Pending | Align academic claims with the verified metrics and serving criteria, document limitations and permissions, and rehearse the 18 December presentation and viva. |
 
 ### Planned extensions
@@ -239,6 +286,6 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Textbook figure and diagram retrieval | Deferred until after presentation | Establish reliable retrieval and attribution with approved sources. |
 | Mathematical notation rendering | Deferred from core release | Verify notation fidelity and accessible rendering when prioritized. |
 
-**Recommended next development task** Run the documented eight-prompt live acceptance protocol after passage-use permission and separate authorization, with faculty review of answer accuracy, distractors, claim-to-source support, and the guided feedback experience.
+**Recommended next task** Obtain faculty and project-owner approval for a supervised release profile that specifies who can access enrolment and diagnostic views, which assets can be shown or transmitted, and how private banks are provisioned. Use that decision to authorize hosted and live-provider acceptance.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.

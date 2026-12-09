@@ -57,7 +57,7 @@
       <div class="nav-right">
         <div class="nav-search-wrapper">
           <span class="search-icon">&#128269;</span>
-          <input type="text" id="global-student-search" aria-label="Find student by ID" placeholder="Student ID" autocomplete="off">
+          <input type="text" id="global-student-search" aria-label="Find student by ID" placeholder="Student ID" autocomplete="off" maxlength="32">
         </div>
       </div>
     </header>
@@ -196,7 +196,7 @@
         <div class="glass-card filter-strip" id="student-filters-toolbar">
           <div class="filter-group">
             <label for="filter-search-id">Student ID</label>
-            <input type="text" id="filter-search-id" placeholder="Filter by ID (e.g. 11391)...">
+            <input type="text" id="filter-search-id" placeholder="Filter by ID (e.g. 11391)..." maxlength="32">
           </div>
 
           <div class="filter-group">
@@ -679,7 +679,7 @@
                 <option value="AIML Scheme and Syllabus">AIML Scheme and Syllabus</option>
               </select>
               <label for="rag-question">Question</label>
-              <textarea id="rag-question" name="question" rows="5" required
+              <textarea id="rag-question" name="question" rows="5" maxlength="2000" required
                 aria-describedby="rag-question-error rag-study-draft"
                 placeholder="E.g. How does TCP congestion control work?"></textarea>
               <p id="rag-question-error" class="rag-form-error" role="alert" hidden>Enter a question to continue.</p>
@@ -745,6 +745,7 @@
             <button class="primary-btn" id="cn-start-btn" type="button" disabled>Start diagnostic session</button>
           </div>
 
+          <p class="card-subtitle">Keep this page open to resume. Progress expires after session inactivity or a server restart.</p>
           <div id="cn-session-status" class="rag-status" aria-live="polite"></div>
 
           <div id="cn-question-container" hidden>

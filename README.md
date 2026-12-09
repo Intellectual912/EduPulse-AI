@@ -2,20 +2,17 @@
 
 **Early-Warning Performance Risk Classifier & Socratic Coaching Platform**
 
-A college mini-project that will predict which students are heading for academic difficulty
-*while there is still time to intervene*, and then coach them with an AI tutor grounded in their
-own course material.
-
-> **Status — Milestone 1 complete (20 October 2026).**
-> Cleaned academic records and engineered a leakage-free tabular feature set from the OULAD dataset.
-> No model has been trained, no LLM/RAG component exists yet, and there is no dashboard: those are
-> Milestones 2–4. See [Roadmap](#roadmap).
+A college project with day-28 academic risk estimates from OULAD and a separate Computer
+Networks learning workspace. The local app includes saved XGBoost and Weekly LSTM models,
+diagnostics, personalized study plans, Textbook AI, and grounded and guided practice.
+Academic review, publication permissions, and hosted release acceptance remain open.
+[Project status](docs/PROJECT_STATUS.md)
 
 ---
 
 ## Table of contents
 
-1. [What this milestone delivers](#what-this-milestone-delivers)
+1. [What the project delivers](#what-the-project-delivers)
 2. [Quick start](#quick-start)
 3. [Dataset](#dataset)
 4. [Project structure](#project-structure)
@@ -32,47 +29,34 @@ own course material.
 
 ---
 
-## What this milestone delivers
+## What the project delivers
 
-| Requirement (Milestone 1, 20 Oct 2026) | Where it is satisfied |
-|---|---|
-| Clean academic performance records | `src/preprocess.py` — validation, missing-value policy, duplicate handling, exclusions ledger |
-| Prepare tabular features with Pandas / Scikit-learn | `data/processed/student_features.csv` (27,522 × 70) |
-| Exploratory data analysis | `notebooks/data_exploration.ipynb` (executed, 7 figures) |
-| Data-quality report with **actual** findings | `reports/data_quality_report.md` (generated from the real files) |
-| Structured for Milestones 2–4 | cutoff parameter, feature manifest, concept-label hook, forbidden-predictor guard |
+- The OULAD preprocessing pipeline produces 27,522 enrolments and 63 predictors. The [data-quality report](reports/data_quality_report.md) documents the cohort and cutoff.
+- The prototype serves separate tabular XGBoost and Weekly LSTM estimates from saved models. [Model artifacts, thresholds and held-out metrics](docs/PROJECT_CONTEXT.md#model-artifacts-and-saved-results)
+- The independent CN workflow uses diagnostic answers for mastery and prerequisites and feeds a personalized plan. Grounded practice and structured guided learning use the same Textbook AI retrieval infrastructure. [Architecture and evidence boundaries](docs/PROJECT_CONTEXT.md)
 
 ---
 
 ## Quick start
 
+From the repository root with Python 3.12.10, install the pinned runtime dependencies if
+needed and start the same-origin app. Open `http://127.0.0.1:8080/`.
+
 ```bash
-# 1. Environment (Python 3.11+; verified on 3.13.16)
-python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-# 2. Get the data (~47 MB; verifies the published MD5, keeps the archive packed)
-python src/download_data.py
-
-# 3. Build the feature table (~25 s) and the data-quality report
-python src/preprocess.py
-
-# 4. Verify
-python -m pytest tests -q            # 19 tests
-
-# 5. Explore (optional)
-jupyter notebook notebooks/data_exploration.ipynb
+python -m pip install -r requirements.txt
+python -B -m uvicorn server:app --host 127.0.0.1 --port 8080 --workers 1 --no-access-log
 ```
 
-Expected final line of step 3:
+A clean checkout contains the runtime feature table, model files, frontend and RAG
+index. The app starts without private CN files or provider credentials. Individual
+enrolment routes and answer/practice generation are off by default. For an approved
+local demonstration, set `EDUPULSE_ENABLE_ENROLMENTS=1` and provision the two CN banks
+through `EDUPULSE_CN_RESOURCES_DIR` or the default ignored `data/processed/` location.
+Enable `EDUPULSE_ENABLE_AI=1` only when the model cache and permitted provider configuration
+are ready. [Runtime checks and private provisioning](docs/PROJECT_STATUS.md#release-audit)
 
-```
-  feature rows            : 27,522
-  feature columns         : 70 (63 predictors)
-  at-risk prevalence      : 44.1%
-  checks passed           : 7/7
-```
+Use the offline commands below only to reproduce research or pipeline outputs. Routine
+application startup does not require the raw OULAD archive or a new training run.
 
 ---
 
@@ -143,28 +127,15 @@ python src/download_data.py --check-only # report which layout is present
 
 ```
 EduPulse-AI/
-├── data/
-│   ├── raw/                          # OULAD archive (read-only, never modified)
-│   │   └── anonymisedData.zip        # 46.8 MB verified; read in place, not unpacked
-│   └── processed/
-│       ├── student_features.csv      # ★ the Milestone 1 deliverable (27,522 × 70)
-│       ├── feature_manifest.json     # machine-readable feature dictionary + provenance
-│       ├── assessment_catalog.csv    # assessment metadata incl. type-normalised weight
-│       ├── cutoff_diagnostics.csv    # cutoff trade-off table
-│       └── excluded_records.csv      # every excluded row and the reason
-├── src/
-│   ├── preprocess.py                 # ★ the reproducible pipeline
-│   └── download_data.py              # dataset acquisition + MD5 verification
-├── notebooks/
-│   └── data_exploration.ipynb        # executed EDA with figures
-├── reports/
-│   ├── data_quality_report.md        # ★ generated, all numbers computed
-│   └── figures/                      # 7 figures exported by the notebook
-├── tests/
-│   └── test_pipeline.py              # 19 verification tests incl. a leakage test
-├── requirements.txt
-├── README.md
-└── .gitignore
+├── server.py          # FastAPI entry point and same-origin static mounts
+├── web/               # vanilla JavaScript application, HTML and CSS
+├── src/               # runtime services plus offline preprocessing and evaluation
+├── data/processed/    # feature table, manifest, cutoff, LSTM and RAG inputs
+├── models/            # saved serving models and an offline comparison artifact
+├── reports/           # data, model and retrieval evidence and EDA figures
+├── notebooks/         # exploratory analysis
+├── tests/             # Python and Node regression tests
+└── docs/              # project context and release checklist
 ```
 
 ---
@@ -214,8 +185,8 @@ produces one cutoff, so that multi-cutoff datasets can be stacked later without 
 
 Day 28 is the earliest point at which most presentations have produced gradeable evidence while
 ~90% of the course remains ahead. Day 56 gives a stronger model but leaves only three quarters of
-the course to intervene. `--cutoff` is a first-class parameter so Milestone 2 can train at 28 and 56
-and compare on identical code.
+the course to intervene. The saved and served models in this repository use day 28.
+The cutoff parameter supports other observation windows for offline analysis.
 
 ### How leakage is prevented
 
@@ -225,11 +196,11 @@ and compare on identical code.
    enrolments**, never as a predictor. 5,055 such enrolments are excluded and logged.
 3. **`final_result` and `target_at_risk` are never predictors.** `assert_no_leakage()` fails the run
    if a forbidden column appears among the model inputs.
-4. **No learned transformation is fitted** in this milestone — no imputer, scaler or encoder touches
-   the data. Those will be fitted **inside the training split** in Milestone 2.
+4. The feature-table build fits no learned transformation. See the [model documentation](docs/PROJECT_CONTEXT.md#model-artifacts-and-saved-results) for the saved training and serving procedures.
 5. **Executable proof:** `tests/test_pipeline.py::test_features_are_invariant_to_post_cutoff_data`
    rebuilds the dataset with every post-cutoff student record deleted (VLE clicks, submissions,
-   withdrawal dates) and re-runs the whole pipeline. All 70 columns must be identical — and they are.
+   withdrawal dates) and compares the resulting table. See the project context for the
+   remaining grade-availability and repeated-student limitations.
 6. **Course-design metadata is used in full** (assessment schedule, due dates, weights, course
    length, VLE catalogue). This is published before day 0 and is legitimately known; only
    *student-generated* records are windowed. This is stated explicitly in the report.
@@ -305,7 +276,8 @@ Non-predictors carried for traceability: `code_module`, `code_presentation`, `id
 | `python src/preprocess.py` | build features at the default day-28 cutoff |
 | `python src/preprocess.py --cutoff 42 --output-name student_features_c42.csv` | sensitivity run at another cutoff |
 | `python src/preprocess.py --skip-diagnostics` | faster run without the cutoff table |
-| `python -m pytest tests -q` | run the 19 verification tests |
+| `python -B -m pytest -p no:cacheprovider tests -q` | run the Python regression suite |
+| `node --check web/app.js` | check frontend JavaScript syntax |
 | `jupyter nbconvert --execute --inplace notebooks/data_exploration.ipynb` | re-execute the EDA |
 
 All paths are relative to the project root; `--raw-dir`, `--processed-dir` and `--reports-dir`
@@ -315,25 +287,20 @@ override them. Raw files are opened read-only and are never written to.
 
 ## Testing and verification
 
-`python -m pytest tests -q` → **19 passed**.
+Install the pinned development requirements if needed. Run the commands from the
+repository root. The full Python suite includes pipeline and CN tests that require
+the locally provisioned OULAD and CN fixtures. Some tests also read saved offline
+reports. No AI provider key is required for the regression suite.
 
-| Test | What it proves |
-|---|---|
-| `test_all_seven_raw_files_present` | inputs exist and are non-empty |
-| `test_required_artefacts_exist` | every deliverable was written |
-| `test_feature_table_reopens_with_expected_shape` | the CSV reopens as 27,522 × 70 |
-| `test_grain_is_unique` | `(module, presentation, student, cutoff)` has 0 duplicates |
-| `test_expected_feature_groups_present` | all documented columns exist |
-| `test_target_is_derived_correctly_and_separate` | label matches `final_result`; never a predictor |
-| `test_no_forbidden_or_future_columns_are_predictors` | leakage guard holds |
-| `test_features_respect_the_cutoff` | no negative "days since"; weekly buckets only cover complete weeks |
-| `test_bounded_features_stay_in_range` (×5) | rates ∈ [0,1], scores ∈ [0,100] |
-| `test_counts_are_consistent` | graded ≤ submitted ≤ due; no negative clicks |
-| `test_row_accounting_reconciles` | 27,522 + 5,071 = 32,593 |
-| `test_excluded_students_are_absent_from_features` | excluded rows never reappear |
-| **`test_features_are_invariant_to_post_cutoff_data`** | **deleting the future changes nothing → no leakage** |
-| `test_report_reflects_actual_run` | the report quotes real counts, not placeholders |
-| `test_manifest_matches_table` | manifest rows/columns match the CSV; all predictors documented |
+```bash
+python -m pip install -r requirements-dev.txt
+python -B -m pytest -p no:cacheprovider tests -q
+node --check web/app.js
+node --test tests/*.test.cjs
+```
+
+In Windows PowerShell, pass the Node paths explicitly if the shell does not expand
+the glob. [Windows commands](AGENTS.md) and [latest test evidence](docs/PROJECT_STATUS.md#release-audit)
 
 Independent audit performed during development (not part of the suite): 300 randomly sampled
 enrolments had `n_assessments_due`, `n_assessments_submitted`, `n_assessments_graded`, `mean_score`,
@@ -379,17 +346,17 @@ These changed the implementation and are expanded in `reports/data_quality_repor
    to the pipeline. Knowledge Tracing needs per-item response sequences, which OULAD does not
    contain at all.
 2. **No demographics are used to *define* risk.** Region, IMD band and disability are retained as
-   features because they are available at enrolment, but Milestone 2 must audit fairness across them;
-   they must never justify an intervention on their own.
+   features because they are available at enrolment. Subgroup fairness remains unverified.
+   These attributes should never justify an intervention on their own.
 3. **The label is the *final* outcome of the presentation**, observed over the following ~240 days.
-   It is valid for offline training but it is definitionally unavailable in a live deployment, where
-   a proxy label (e.g. "failed the next assessment") will be needed.
+   It is the offline training label. In a live deployment, the outcome is unavailable when the
+   day-28 prediction is issued.
 4. **Clicks ≠ study time.** All VLE features are usage signals and are named accordingly.
 5. **Presentation effects.** At-risk rates range from 24.7% (AAA-2013J) to 55.7% (CCC-2014B). Because
-   `code_module` is an identifier rather than a predictor, Milestone 2 should evaluate on
-   **held-out presentations**, not random rows, to avoid optimistic scores.
+   `code_module` is an identifier rather than a predictor. The saved evaluation holds out the
+   2014J presentation, with possible recurring student IDs across presentations.
 6. **Class imbalance is mild but real**: 44.1% at-risk after exclusions, so accuracy alone will be a
-   misleading metric — precision, recall and AUC will be required.
+   misleading metric. The held-out evaluation reports precision, recall, ROC-AUC and other metrics.
 
 ---
 
@@ -397,34 +364,25 @@ These changed the implementation and are expanded in `reports/data_quality_repor
 
 | Milestone | Date | Scope | Status |
 |---|---|---|---|
-| **1** | 20 Oct 2026 | Clean records, engineer tabular features; EDA + data-quality report | ✅ **complete** |
-| **2** | 10 Nov 2026 | Train and validate the risk classifier (XGBoost / Random Forest, calibrated probabilities, fairness audit, presentation-wise validation) | next |
-| **3** | 1 Dec 2026 | Personalised study guidance: LLM coach + RAG over the syllabus, micro-learning schedules, diagnostic questions | planned |
-| **4** | 18 Dec 2026 | Student and faculty dashboards, public URL, evaluation-ready repository | planned |
+| **1** | 20 Oct 2026 | Dataset, features, exploratory analysis | Verified locally |
+| **2** | 10 Nov 2026 | Early-warning risk classifier | XGBoost and Weekly LSTM verified locally with saved evaluation reports |
+| **3** | 1 Dec 2026 | Personalized guidance | Core local study, practice and guided-learning workflow implemented. Academic and live-generation acceptance pending |
+| **4** | 18 Dec 2026 | Dashboards, repository and deployment | Local dashboard and repository exist. Approved release scope and hosted verification pending |
 
-**Immediate next steps for Milestone 2** (detailed at the end of the chat report):
-
-1. Split by presentation (grouped `GroupKFold`) and fit imputers/encoders **inside** each training fold.
-2. Baseline: logistic regression on the 63 features → then XGBoost; report AUC, precision/recall at a
-   chosen alert budget, and calibration.
-3. Handle the two structurally different cohorts (with/without assessment signal by day 28) —
-   either two models or an explicit `has_assessment_due` interaction.
-4. Re-run at `--cutoff 42` and `56` to quantify the accuracy/earliness trade-off for the report.
-5. Fairness audit across `gender`, `age_band`, `disability`, `imd_band` before any deployment claim.
+[Authoritative remaining-work checklist](docs/PROJECT_STATUS.md#remaining-work-checklist)
 
 ---
 
 ## Ethics, privacy and licensing
 
 * OULAD is **anonymised at source** and released under **CC BY 4.0**; attribution is required.
-* Even so, `.gitignore` excludes `data/raw/` and `data/processed/` by default. Committing
-  student-level records should only happen after confirming it is permitted for the submission; the
-  README and `src/download_data.py` let a reviewer regenerate the data instead.
-* **No credentials belong in this repository.** `.env*`, `*.key`, `*.pem` and `secrets.json` are
-  ignored, and no API key is used or required by Milestone 1.
-* A risk score is a **decision-support signal, not a verdict**. Any future dashboard must present it
-  with uncertainty, let students see and contest their own data, and never expose one student's
-  records to another.
+* The raw OULAD archive and private CN banks are ignored. The historical checkout includes
+  OULAD-derived student-level files and a textbook-derived index. Restrict access and obtain
+  approval for the intended use, distribution, and external passage transmission.
+* Keep credentials outside Git. Provider keys are needed only for enabled online generation.
+* Separate day-28 model estimates from historical outcomes. OULAD-trained scores have no
+  independent calibration or VTU external validation. Learner CN mastery comes from a separate
+  diagnostic session.
 
 ## References
 

@@ -408,7 +408,7 @@ def generate_with_providers(messages, *, validate=require_answer_text, timeout=N
     return None, "retrieval_only", "Textbook Retrieval Only", invalid_response
 
 
-def ask_question(question: str, subject: str = None, top_k: int = 5):
+def ask_question(question: str, subject: str = None, top_k: int = 5, *, provider_timeout=None):
     question = question.strip()
 
     if not question:
@@ -560,7 +560,7 @@ Write the answer directly. Do not describe these instructions.
         },
         {"role": "user", "content": prompt},
     ]
-    answer, generation_mode, provider, _ = generate_with_providers(messages)
+    answer, generation_mode, provider, _ = generate_with_providers(messages, timeout=provider_timeout)
 
     # Last resort: return retrieved textbook passages.
     if answer is None:

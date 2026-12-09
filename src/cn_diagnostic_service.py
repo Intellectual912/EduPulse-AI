@@ -1,6 +1,7 @@
 ﻿"""Diagnostic question service for VTU BCS502 Computer Networks."""
 
 import json
+import os
 from collections import Counter
 from pathlib import Path
 from threading import Lock
@@ -11,7 +12,7 @@ from src.cn_knowledge_tracing import ConceptMasteryTracker
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "processed"
+DATA_DIR = Path(os.environ.get("EDUPULSE_CN_RESOURCES_DIR") or PROJECT_ROOT / "data" / "processed")
 CONCEPT_CATALOG_PATH = DATA_DIR / "cn_concept_catalog.json"
 QUESTION_BANK_PATH = DATA_DIR / "cn_diagnostic_questions.json"
 MINIMUM_ATTEMPTS = 2

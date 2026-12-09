@@ -744,9 +744,22 @@ test('declining or failing a new diagnostic keeps the current session available'
   approve = true;
   await get('cn-start-btn').listeners.click();
   assert.deepEqual(JSON.parse(requests.at(-1).options.body), { module: 2 });
-  assert.match(get('cn-session-status').textContent, /current session is still available/);
+  assert.match(get('cn-session-status').textContent, /displayed progress has been kept/);
   assert.equal(get('cn-plan-result').hidden, false);
   assert.equal(get('cn-plan-summary').textContent, original);
   await generate();
   assert.match(requests.at(-1).url, /session-1\/study-plan$/);
+});
+
+test('an expired session reports lost progress without silently starting another diagnostic', async () => {
+  const context = setupCoaching(null, {
+    loadPlan: () => ({ status: 404, ok: false }),
+  });
+  const generate = await openPlanner(context);
+  const { get, requests } = context;
+  await generate();
+  assert.match(get('cn-plan-status').textContent, /session expired or is unavailable/);
+  assert.match(get('cn-plan-status').textContent, /Progress cannot be restored/i);
+  assert.equal(requests.filter(r => r.url.endsWith('/sessions')).length, 1);
+  assert.equal(get('cn-resume-btn').textContent, 'Resume Module 1 session');
 });

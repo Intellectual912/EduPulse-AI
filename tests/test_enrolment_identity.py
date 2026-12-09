@@ -22,6 +22,7 @@ def stub_lstm(inputs):
 
 @pytest.fixture
 def client(monkeypatch):
+    monkeypatch.setenv("EDUPULSE_ENABLE_ENROLMENTS", "1")
     # Distinct values make selecting the wrong enrolment visible in both predictions.
     enrolments = pd.DataFrame(
         [

@@ -22,7 +22,9 @@ def deployment(tmp_path, monkeypatch):
         "manifest": {"feature_columns": ["studied_credits"]},
         "cutoff": [],
     })
-    monkeypatch.setattr(server, "CN_SESSIONS", {})
+    monkeypatch.setattr(server, "CN_SESSIONS", server.SessionStore())
+    monkeypatch.delenv("EDUPULSE_ENABLE_ENROLMENTS", raising=False)
+    monkeypatch.delenv("EDUPULSE_ENABLE_AI", raising=False)
     with TestClient(server.app) as client:
         yield client, cutoff, concepts, questions
 
@@ -33,17 +35,21 @@ def test_health_preserves_core_fields_and_reports_missing_deployment_resources(d
     response = client.get("/api/health")
 
     assert response.status_code == 200
-    assert response.json() == {
+    data = response.json()
+    availability = data.pop("resource_availability")
+    assert data == {
         "status": "online",
         "service": "EduPulse-AI Dev Server",
         "dataset_rows": 1,
         "cutoff_day": 28,
         "features_count": 1,
-        "resource_availability": {
-            "cutoff_diagnostics": {"file_present": False, "table_loaded": False},
-            "cn_diagnostics": {"concept_catalog_present": False, "question_bank_present": False},
+        "access_configuration": {
+            "individual_enrolments_enabled": False, "ai_generation_enabled": False,
         },
     }
+    assert availability["cutoff_diagnostics"] == {"file_present": False, "table_loaded": False}
+    assert availability["cn_diagnostics"] == {"concept_catalog_present": False, "question_bank_present": False}
+    assert availability["rag_index"] == {"chunks_present": False, "embeddings_present": False}
     assert client.get("/api/cutoff-diagnostics").json()["table"] == []
 
 
@@ -82,7 +88,7 @@ def test_missing_cn_file_returns_service_unavailable(deployment, module, has_con
     inventory = client.get("/api/cn-knowledge-tracing/modules")
     assert inventory.status_code == 503
     assert inventory.json() == response.json()
-    assert server.CN_SESSIONS == {}
+    assert len(server.CN_SESSIONS) == 0
     assert client.get("/api/health").json()["resource_availability"]["cn_diagnostics"] == {
         "concept_catalog_present": has_concepts,
         "question_bank_present": has_questions,
@@ -114,3 +120,14 @@ def test_cn_session_can_start_with_supplied_files(deployment, module):
     assert len(response.json()["questions"]) == module
     assert response.json()["questions"][0]["question_id"] == "fixture-1"
     assert "correct_option" not in response.json()["questions"][0]
+
+
+def test_unreadable_cn_content_releases_the_session_reservation(deployment):
+    client, _, concepts, questions = deployment
+    concepts.write_text('{"concepts": []}', encoding="utf-8")
+    questions.write_text("malformed fixture JSON", encoding="utf-8")
+
+    response = client.post("/api/cn-knowledge-tracing/sessions", json={"module": 1})
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Computer Networks diagnostic resources are unavailable."}
+    assert len(server.CN_SESSIONS) == 0

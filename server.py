@@ -7,14 +7,18 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
+from contextlib import contextmanager
 from datetime import date
+from threading import Lock
 from typing import Annotated, Optional, Dict, Any, List, Literal
-from fastapi import FastAPI, Query, HTTPException
+from fastapi import Depends, FastAPI, Query, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, field_validator
 
 from src import cn_diagnostic_service
+from src.runtime_limits import ApiBodyLimit, CapacityExceeded, GenerationBudget, SessionStore
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data", "processed")
@@ -27,6 +31,7 @@ COMPARISON_XGBOOST_ARTIFACT = "xgboost_comparison_model.joblib"
 RISK_TIER_BOUNDARIES = {"moderate": 25, "elevated": 45, "critical": 70}
 LSTM_CLASSIFICATION_THRESHOLD = 0.50
 MODEL_CACHE = None
+XGBOOST_LOAD_LOCK = Lock()
 LSTM_MODEL_PATH = os.path.join(
     BASE_DIR, "models", "lstm_risk_classifier.pt"
 )
@@ -40,23 +45,55 @@ LSTM_MODEL_CACHE = None
 LSTM_CHECKPOINT_CACHE = None
 LSTM_SEQUENCE_CACHE = None
 LSTM_METADATA_CACHE = None
+LSTM_LOAD_LOCK = Lock()
 app = FastAPI(
     title="EduPulse AI Web Server",
     description="Early-Warning Academic Risk Classifier & Socratic Coaching Platform",
     version="1.0.0"
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(ApiBodyLimit)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_api_request(_request, exc):
+    return JSONResponse(status_code=422, content={"detail": [
+        {
+            "loc": error["loc"][:-1] if error["type"] == "extra_forbidden" else error["loc"],
+            "type": error["type"],
+        }
+        for error in exc.errors()
+    ]})
+
+
+def require_enrolments():
+    if os.getenv("EDUPULSE_ENABLE_ENROLMENTS") != "1":
+        raise HTTPException(503, "Individual enrolment data is disabled on this instance.")
+
+
+def require_generation():
+    if os.getenv("EDUPULSE_ENABLE_AI") != "1":
+        raise HTTPException(503, "AI generation is disabled on this instance.")
+
+
+@contextmanager
+def generation_slot():
+    try:
+        with AI_BUDGET.slot():
+            yield
+    except CapacityExceeded:
+        raise HTTPException(429, "AI generation is busy. Please try again in a minute.",
+                            headers={"Retry-After": "60"}) from None
 
 # Global in-memory cache
 DATA: Dict[str, Any] = {}
-CN_SESSIONS = {}
+CN_SESSIONS = SessionStore(
+    capacity=int(os.getenv("EDUPULSE_CN_MAX_SESSIONS", "64")),
+    idle_seconds=int(os.getenv("EDUPULSE_CN_IDLE_TTL_SECONDS", "1800")),
+)
+AI_BUDGET = GenerationBudget()
+
+
 class WeeklyLSTM(nn.Module):
     """LSTM classifier for four weekly student activity sequences."""
 
@@ -77,13 +114,16 @@ class WeeklyLSTM(nn.Module):
         last_hidden = hidden[-1]
         return self.output(self.dropout(last_hidden)).squeeze(1)
 def load_lstm_resources():
+    with LSTM_LOAD_LOCK:
+        if LSTM_MODEL_CACHE is None:
+            _load_lstm_resources()
+
+
+def _load_lstm_resources():
     global LSTM_MODEL_CACHE
     global LSTM_CHECKPOINT_CACHE
     global LSTM_SEQUENCE_CACHE
     global LSTM_METADATA_CACHE
-
-    if LSTM_MODEL_CACHE is not None:
-        return
 
     required_files = [
         LSTM_MODEL_PATH,
@@ -117,9 +157,9 @@ def load_lstm_resources():
     metadata = pd.read_csv(LSTM_METADATA_PATH)
 
     LSTM_CHECKPOINT_CACHE = checkpoint
-    LSTM_MODEL_CACHE = model
     LSTM_SEQUENCE_CACHE = sequences
     LSTM_METADATA_CACHE = metadata
+    LSTM_MODEL_CACHE = model
 
 def load_data():
     csv_path = os.path.join(DATA_DIR, "student_features.csv")
@@ -145,6 +185,7 @@ def load_data():
 load_data()
 
 class SimulationInput(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     vle_clicks_total: float = 300.0
     vle_active_days: float = 10.0
     vle_days_since_last_activity: float = 3.0
@@ -154,8 +195,8 @@ class SimulationInput(BaseModel):
     num_of_prev_attempts: int = 0
     studied_credits: int = Field(default=60, description="Legacy input accepted for compatibility. The simulator does not use it.")
 class RAGQuestionInput(BaseModel):
-    question: str
-    subject: Optional[str] = None
+    question: str = Field(max_length=2000)
+    subject: Optional[str] = Field(default=None, max_length=64)
     top_k: int = 5
 
 class CNSessionInput(BaseModel):
@@ -163,9 +204,9 @@ class CNSessionInput(BaseModel):
 
 
 class CNAnswerInput(BaseModel):
-    session_id: str
-    question_id: str
-    selected_option: str
+    session_id: str = Field(max_length=80)
+    question_id: str = Field(max_length=80)
+    selected_option: str = Field(max_length=16)
 
 
 class CNStudyPlanInput(BaseModel):
@@ -225,6 +266,10 @@ def health():
         "dataset_rows": len(DATA.get("df", [])),
         "cutoff_day": 28,
         "features_count": len(DATA.get("manifest", {}).get("feature_columns", [])),
+        "access_configuration": {
+            "individual_enrolments_enabled": os.getenv("EDUPULSE_ENABLE_ENROLMENTS") == "1",
+            "ai_generation_enabled": os.getenv("EDUPULSE_ENABLE_AI") == "1",
+        },
         "resource_availability": {
             "cutoff_diagnostics": {
                 "file_present": os.path.isfile(CUTOFF_DIAGNOSTICS_PATH),
@@ -233,6 +278,16 @@ def health():
             "cn_diagnostics": {
                 "concept_catalog_present": cn_diagnostic_service.CONCEPT_CATALOG_PATH.is_file(),
                 "question_bank_present": cn_diagnostic_service.QUESTION_BANK_PATH.is_file(),
+            },
+            "rag_index": {
+                "chunks_present": os.path.isfile(os.path.join(DATA_DIR, "rag_chunks.jsonl")),
+                "embeddings_present": os.path.isfile(os.path.join(DATA_DIR, "rag_embeddings.npy")),
+            },
+            "prediction_artifacts": {
+                "xgboost_present": os.path.isfile(MODEL_PATH),
+                "weekly_lstm_files_present": all(os.path.isfile(path) for path in (
+                    LSTM_MODEL_PATH, LSTM_SEQUENCE_PATH, LSTM_METADATA_PATH
+                )),
             },
         },
     }
@@ -359,11 +414,11 @@ def get_overview():
         }
     }
 
-@app.get("/api/students")
+@app.get("/api/students", dependencies=[Depends(require_enrolments)])
 def get_students(
     page: int = Query(1, ge=1),
     limit: int = Query(25, ge=5, le=100),
-    search: Optional[str] = None,
+    search: Annotated[Optional[str], Query(max_length=32)] = None,
     module: Optional[str] = "all",
     presentation: Optional[str] = "all",
     risk: Optional[str] = "all",
@@ -378,7 +433,7 @@ def get_students(
 
     if search:
         s_clean = search.strip()
-        sub = sub[sub["id_student"].astype(str).str.contains(s_clean)]
+        sub = sub[sub["id_student"].astype(str).str.contains(s_clean, regex=False)]
 
     if module and module != "all":
         sub = sub[sub["code_module"] == module]
@@ -394,7 +449,7 @@ def get_students(
 
     # Sorting
     ascending = (sort_dir.lower() == "asc")
-    if sort_by in sub.columns:
+    if sort_by in COHORT_SORT_FIELDS:
         sub = sub.sort_values(by=sort_by, ascending=ascending, na_position="last")
 
     total_count = len(sub)
@@ -454,7 +509,21 @@ def find_enrolment(
     return matches
 
 
-@app.get("/api/student/{id_student}")
+COHORT_SORT_FIELDS = frozenset({
+    "id_student", "mean_score", "vle_clicks_total", "vle_active_days",
+    "assessment_submission_rate", "vle_days_since_last_activity", "n_late_submissions", "target_at_risk",
+})
+STUDENT_DETAIL_FIELDS = (
+    "id_student", "code_module", "code_presentation", "gender", "age_band",
+    "highest_education", "imd_band", "studied_credits", "num_of_prev_attempts",
+    "registration_days_before_start", "n_assessments_due", "n_assessments_graded",
+    "assessment_submission_rate", "mean_score", "n_late_submissions", "vle_clicks_total",
+    "vle_active_days", "vle_days_since_last_activity", "vle_clicks_precourse",
+    "vle_clicks_forum", "vle_clicks_content", "final_result", "target_at_risk",
+)
+
+
+@app.get("/api/student/{id_student}", dependencies=[Depends(require_enrolments)])
 def get_student_detail(
     id_student: int,
     presentation: Annotated[Optional[str], Query(min_length=5, max_length=5)] = None,
@@ -466,7 +535,9 @@ def get_student_detail(
 
     row = find_enrolment(df, id_student, module, presentation).iloc[0]
     data_dict = {}
-    for col in df.columns:
+    for col in STUDENT_DETAIL_FIELDS:
+        if col not in row:
+            continue
         val = row[col]
         if pd.isna(val):
             data_dict[col] = None
@@ -671,7 +742,7 @@ def get_model_evaluation():
         raise HTTPException(status_code=503, detail="Saved model evaluation reports are unavailable.") from exc
 
 
-@app.get("/api/model-predict/{id_student}")
+@app.get("/api/model-predict/{id_student}", dependencies=[Depends(require_enrolments)])
 def predict_saved_student(
     id_student: int,
     presentation: Annotated[Optional[str], Query(min_length=5, max_length=5)] = None,
@@ -697,20 +768,13 @@ def predict_saved_student(
 
     enrolment = find_enrolment(df, id_student, module, presentation)
 
-    if MODEL_CACHE is None:
-        if not os.path.exists(MODEL_PATH):
-            raise HTTPException(
-                status_code=503,
-                detail="Trained model file was not found."
-            )
-
-        try:
-            MODEL_CACHE = joblib.load(MODEL_PATH)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Could not load the trained model: {exc}"
-            )
+    with XGBOOST_LOAD_LOCK:
+        if MODEL_CACHE is None:
+            try:
+                MODEL_CACHE = joblib.load(MODEL_PATH)
+            except Exception as exc:
+                logging.getLogger(__name__).warning("XGBoost artifact unavailable (%s)", type(exc).__name__)
+                raise HTTPException(503, "Trained XGBoost model is unavailable.") from None
 
     student_features = enrolment.loc[:, features].copy()
 
@@ -719,10 +783,8 @@ def predict_saved_student(
             MODEL_CACHE.predict_proba(student_features)[0, 1]
         )
     except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Prediction failed: {exc}"
-        )
+        logging.getLogger(__name__).warning("XGBoost prediction failed (%s)", type(exc).__name__)
+        raise HTTPException(500, "XGBoost prediction failed.") from None
 
     risk_percent = round(probability * 100, 1)
 
@@ -752,7 +814,7 @@ def predict_saved_student(
         )
     }
 
-@app.get("/api/lstm-predict/{id_student}")
+@app.get("/api/lstm-predict/{id_student}", dependencies=[Depends(require_enrolments)])
 def predict_lstm_student(
     id_student: int,
     presentation: Annotated[Optional[str], Query(min_length=5, max_length=5)] = None,
@@ -761,10 +823,8 @@ def predict_lstm_student(
     try:
         load_lstm_resources()
     except Exception as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=f"LSTM resources could not be loaded: {exc}"
-        )
+        logging.getLogger(__name__).warning("LSTM artifacts unavailable (%s)", type(exc).__name__)
+        raise HTTPException(503, "LSTM resources are unavailable.") from None
 
     enrolment = find_enrolment(LSTM_METADATA_CACHE, id_student, module, presentation)
     student_index = int(enrolment.index[0])
@@ -795,10 +855,8 @@ def predict_lstm_student(
             probability = torch.sigmoid(logits).item()
 
     except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"LSTM prediction failed: {exc}"
-        )
+        logging.getLogger(__name__).warning("LSTM prediction failed (%s)", type(exc).__name__)
+        raise HTTPException(500, "LSTM prediction failed.") from None
 
     risk_percent = round(probability * 100, 1)
     is_at_risk = probability >= LSTM_CLASSIFICATION_THRESHOLD
@@ -921,10 +979,10 @@ def knowledge_tracing_demo(payload: dict):
     from src.knowledge_tracing import BKTParameters, trace_skill
 
     responses = payload.get("responses")
-    if not isinstance(responses, list) or not responses:
+    if not isinstance(responses, list) or not 1 <= len(responses) <= 200:
         raise HTTPException(
             status_code=400,
-            detail="'responses' must be a non-empty list of true/false values."
+            detail="'responses' must contain between 1 and 200 true/false values."
         )
     if any(type(item) is not bool for item in responses):
         raise HTTPException(
@@ -955,11 +1013,28 @@ def knowledge_tracing_demo(payload: dict):
 def _load_cn_diagnostics(module=None):
     try:
         return cn_diagnostic_service.CNDiagnosticService(module=module)
-    except FileNotFoundError:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        logging.getLogger(__name__).warning("CN diagnostic resources unavailable (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=503,
             detail="Computer Networks diagnostic resources are unavailable.",
         ) from None
+
+
+@contextmanager
+def cn_session(session_id: str):
+    with CN_SESSIONS.lease(session_id) as service:
+        if service is None:
+            raise HTTPException(404, "Diagnostic session not found or expired.")
+        yield service
+
+
+def lease_cn_session(session_id: str):
+    with cn_session(session_id) as service:
+        yield service
+
+
+ActiveCNSession = Annotated[cn_diagnostic_service.CNDiagnosticService, Depends(lease_cn_session)]
 
 
 @app.get("/api/cn-knowledge-tracing/modules")
@@ -971,26 +1046,27 @@ def get_cn_diagnostic_modules():
 @app.post("/api/cn-knowledge-tracing/sessions")
 def start_cn_diagnostic_session(payload: CNSessionInput):
     """Start an independent Computer Networks diagnostic session."""
-    service = _load_cn_diagnostics(payload.module)
-    questions = service.get_questions()
+    def load_session():
+        service = _load_cn_diagnostics(payload.module)
+        questions = service.get_questions()
+        if not questions:
+            raise HTTPException(400, "No diagnostic questions found for this module.")
+        return service
 
-    if not questions:
-        raise HTTPException(
-            status_code=400,
-            detail="No diagnostic questions found for this module."
-        )
-
-    session_id = str(uuid.uuid4())
-    CN_SESSIONS[session_id] = service
+    try:
+        session_id, service = CN_SESSIONS.create(load_session)
+    except CapacityExceeded:
+        raise HTTPException(503, "The diagnostic is at session capacity. Please try again later.") from None
 
     return {
         "session_id": session_id,
         "mode": "demonstration",
         "module": payload.module,
-        "questions": questions,
+        "questions": service.get_questions(),
+        "idle_timeout_seconds": CN_SESSIONS.idle_seconds,
         "limitation": (
-            "In-memory demonstration session. Progress is lost when "
-            "the server restarts. Concept mappings and questions "
+            "In-memory demonstration session. Progress is lost after inactivity or a server restart. "
+            "Concept mappings and questions "
             "are pending faculty verification."
         ),
     }
@@ -999,34 +1075,16 @@ def start_cn_diagnostic_session(payload: CNSessionInput):
 @app.post("/api/cn-knowledge-tracing/answer")
 def submit_cn_diagnostic_answer(payload: CNAnswerInput):
     """Submit one answer and update the session's concept mastery."""
-    service = CN_SESSIONS.get(payload.session_id)
-
-    if service is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Diagnostic session not found or expired."
-        )
-
-    try:
-        return service.submit_answer(
-            payload.question_id,
-            payload.selected_option,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    with cn_session(payload.session_id) as service:
+        try:
+            return service.submit_answer(payload.question_id, payload.selected_option)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @app.get("/api/cn-knowledge-tracing/sessions/{session_id}/mastery")
-def get_cn_session_mastery(session_id: str):
+def get_cn_session_mastery(session_id: str, service: ActiveCNSession):
     """Return the concept mastery report for one diagnostic session."""
-    service = CN_SESSIONS.get(session_id)
-
-    if service is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Diagnostic session not found or expired."
-        )
-
     return {
         "session_id": session_id,
         "mode": "demonstration",
@@ -1035,23 +1093,21 @@ def get_cn_session_mastery(session_id: str):
 
 
 @app.post("/api/cn-knowledge-tracing/sessions/{session_id}/study-plan")
-def create_cn_study_plan(session_id: str, payload: CNStudyPlanInput):
+def create_cn_study_plan(session_id: str, payload: CNStudyPlanInput, service: ActiveCNSession):
     """Create a deterministic schedule from the current diagnostic evidence."""
-    service = CN_SESSIONS.get(session_id)
-    if service is None:
-        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
     return {
         "session_id": session_id,
         **service.get_study_plan(payload.study_date, payload.available_minutes),
     }
 
 @app.post("/api/cn-knowledge-tracing/sessions/{session_id}/practice")
-def create_cn_practice(session_id: str, payload: CNPracticeInput):
-    service = CN_SESSIONS.get(session_id)
-    if service is None:
-        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
+def create_cn_practice(session_id: str, payload: CNPracticeInput, service: ActiveCNSession):
+    require_generation()
     try:
-        item = service.create_practice(payload.concept_id, payload.module, guided=payload.mode == "guided")
+        with generation_slot():
+            item = service.create_practice(payload.concept_id, payload.module, guided=payload.mode == "guided")
+    except HTTPException:
+        raise
     except cn_diagnostic_service.PracticeConceptNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except cn_diagnostic_service.PracticeConflict as exc:
@@ -1063,10 +1119,7 @@ def create_cn_practice(session_id: str, payload: CNPracticeInput):
 
 
 @app.post("/api/cn-knowledge-tracing/sessions/{session_id}/practice/{item_id}/answer")
-def check_cn_practice_answer(session_id: str, item_id: uuid.UUID, payload: CNPracticeAnswerInput):
-    service = CN_SESSIONS.get(session_id)
-    if service is None:
-        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
+def check_cn_practice_answer(item_id: uuid.UUID, payload: CNPracticeAnswerInput, service: ActiveCNSession):
     try:
         return service.check_practice_answer(item_id, payload.selected_option)
     except cn_diagnostic_service.PracticeBusy:
@@ -1077,13 +1130,10 @@ def check_cn_practice_answer(session_id: str, item_id: uuid.UUID, payload: CNPra
 
 @app.post("/api/cn-knowledge-tracing/sessions/{session_id}/practice/{item_id}/guide")
 def advance_cn_guide(
-    session_id: str,
     item_id: uuid.UUID,
     payload: Annotated[CNGuideHint | CNGuideChoice, Field(discriminator="action")],
+    service: ActiveCNSession,
 ):
-    service = CN_SESSIONS.get(session_id)
-    if service is None:
-        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
     try:
         return service.advance_guided_practice(
             item_id, **payload.model_dump(),
@@ -1094,7 +1144,7 @@ def advance_cn_guide(
         raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
-@app.post("/api/rag/ask")
+@app.post("/api/rag/ask", dependencies=[Depends(require_generation)])
 def rag_ask(payload: RAGQuestionInput):
     question = payload.question.strip()
 
@@ -1124,28 +1174,19 @@ def rag_ask(payload: RAGQuestionInput):
         )
 
     try:
-        from src.rag_gemini import ask_question
-
-        return ask_question(
-            question=question,
-            subject=payload.subject,
-            top_k=payload.top_k
-        )
-
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    except Exception as exc:
-        if getattr(exc, "code", None) == 503:
-            raise HTTPException(
-                status_code=503,
-                detail="Textbook AI is temporarily unavailable. Please try again shortly."
+        with generation_slot():
+            from src.rag_gemini import ask_question
+            return ask_question(
+                question=question, subject=payload.subject, top_k=payload.top_k, provider_timeout=12,
             )
-
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Textbook AI unavailable (%s)", type(exc).__name__)
         raise HTTPException(
-            status_code=500,
-            detail="Textbook AI could not complete the request."
-        ) from exc
+            status_code=503,
+            detail="Textbook AI is temporarily unavailable. Please try again shortly."
+        ) from None
 if os.path.exists(WEB_DIR):
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
 
@@ -1154,4 +1195,4 @@ if __name__ == "__main__":
     import uvicorn
 
     port = int(os.environ.get("PORT", "8080"))
-    uvicorn.run("server:app", host="0.0.0.0", port=port, reload=False)
+    uvicorn.run(app, host="127.0.0.1", port=port, reload=False, access_log=False)
