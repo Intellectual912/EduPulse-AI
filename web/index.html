@@ -747,7 +747,7 @@
           <div id="cn-session-status" class="rag-status" aria-live="polite"></div>
 
           <div id="cn-question-container" hidden>
-            <h3 id="cn-question-progress">Diagnostic Question</h3>
+            <h3 id="cn-question-progress" tabindex="-1">Diagnostic Question</h3>
             <div id="cn-question-text"></div>
             <div id="cn-answer-options"></div>
             <button class="primary-btn" id="cn-submit-answer-btn" type="button" disabled>
@@ -762,6 +762,35 @@
           <div class="card-header">
             <h3 class="card-title" id="cn-mastery-title" tabindex="-1">Concept Mastery Report</h3>
           </div>
+          <section class="cn-study-plan" aria-labelledby="cn-study-plan-title">
+            <h4 class="card-title" id="cn-study-plan-title">Personalized Study Plan</h4>
+            <p class="cn-plan-intro">Choose a date and study time. This rule-based plan uses answers and prerequisite evidence from this diagnostic session.</p>
+            <form id="cn-plan-form" class="cn-plan-form">
+              <div class="cn-plan-field">
+                <label for="cn-plan-date">Study date</label>
+                <input type="date" id="cn-plan-date" required>
+              </div>
+              <div class="cn-plan-field">
+                <label for="cn-plan-minutes">Available study time</label>
+                <select id="cn-plan-minutes">
+                  <option value="15">15 minutes</option>
+                  <option value="30" selected>30 minutes</option>
+                  <option value="45">45 minutes</option>
+                  <option value="60">60 minutes</option>
+                </select>
+              </div>
+              <button class="primary-btn" id="cn-plan-generate" type="submit">Generate plan</button>
+            </form>
+            <p id="cn-plan-status" class="cn-plan-status" role="status"></p>
+            <div id="cn-plan-result" class="cn-plan-result" hidden>
+              <p id="cn-plan-summary" class="cn-plan-summary"></p>
+              <ol id="cn-plan-activities" class="cn-plan-activities"></ol>
+              <details id="cn-plan-deferred" class="cn-plan-deferred" hidden>
+                <summary id="cn-plan-deferred-summary">Deferred activities</summary>
+                <ul id="cn-plan-deferred-list"></ul>
+              </details>
+            </div>
+          </section>
           <section class="cn-coaching" id="cn-coaching" aria-labelledby="cn-coaching-title" hidden>
             <h4 class="card-title" id="cn-coaching-title">Suggested next steps</h4>
             <ol id="cn-coaching-list"></ol>

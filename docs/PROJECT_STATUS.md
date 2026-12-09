@@ -25,7 +25,8 @@
 - **Saved session-guided coaching checkpoint** `74911e185a62f5c6df7e3c45208d9522c7d30b22` on `dev/edupulse-stabilization`, with message `Integrate mastery-driven study recommendations with Textbook AI`.
 - **Saved RAG grounding checkpoint** `2a7bc62efe4fdc7d25c14eff70e0a787f59741fb` on `dev/edupulse-stabilization`, with message `Evaluate RAG retrieval and strengthen citation grounding`. It includes the benchmark and source metadata checks.
 - **Saved ML reporting checkpoint** `3e50be3483afecdffa3d62bbf9dfff1a0db77231` on `dev/edupulse-stabilization`, with message `Align model evaluation reporting and feature metadata`. It includes the verified model labels, feature metadata, simulator explanations, and regression evidence.
-- **Current task** Preserve the development history and record the recovered faculty requirements. This branch is the review checkpoint for the remaining work. The faculty-facing deployment was outside this checkpoint.
+- **Saved GitHub checkpoint** `e1efe1d11e7ad791b87421244ca12f8713c4c9f0` on `dev/edupulse-stabilization`, with message `Record remaining faculty requirements and release roadmap`. Local and remote development refs matched at the start of the planner task.
+- **Current task** The Personalized Study Plan is implemented and verified locally. Changes remain uncommitted for review.
 
 ## Deployment resource inventory
 
@@ -123,6 +124,14 @@ These are the historically reported settings. The current hosted revision, setti
 - Headless Chrome at **1440 × 1000** and **390 × 844** exercised all three drawer examples, the 63-feature catalog and its search, the five held-out rows, and the simulator controls. The document had no horizontal overflow. The browser and loopback server were stopped. No external AI provider requests were made.
 - OULAD lacks grade-release timestamps, so eligible recorded scores are treated as available at cutoff. The chronological split permits repeated student IDs across presentations. Independent calibration, subgroup validity, and external validation with VTU students remain unestablished.
 
+## Personalized Study Plan verification
+
+- The CN mastery report offers a local-date picker, 15/30/45/60-minute budgets with a 30-minute default, and an ordered plan showing planned and unused minutes. Assessment, targeted study and reinforcement have separate actions. Deferred items explain the prerequisite evidence or question coverage needed. The rules and additive session API are described in [project context](PROJECT_CONTEXT.md#personalized-study-plan).
+- Live Module 1 examples included a 15-minute assessment-first plan with 10 minutes for Data Communication, a 30-minute plan with 15 minutes of targeted Data Communication study after two incorrect answers (17.21% estimated mastery), and a 30-minute plan with two 10-minute assessment activities plus a 10-minute Data Communication self-check after two correct answers (89.03%). These are session estimates for demo diagnostics.
+- **158/158 pytest cases in 17.01 seconds**, **25/25 Node regressions**, JavaScript syntax checking, and **26 focused localhost API checks** passed. The API checks covered all budgets, bank scope, repeatability, session isolation, invalid requests, unchanged mastery, and unchanged scores for the `6516 / AAA / 2014J` model replay.
+- Headless Chrome at **1440 × 1000** and **390 × 844** exercised real assessment-first, low-estimate and reinforcement sessions, keyboard generation, evidence and duration changes, cross-module guidance, request-error recovery, and editable Textbook AI handoff. The **1920 × 1080** check covered assessment-first planning and duration changes. Normal planner text measured **9.55:1** against its surface. No page-level horizontal overflow or automatic Textbook AI requests were observed.
+- Planning does not save progress or transfer assessment evidence across sessions. Generated plans expire with the diagnostic session. Date and duration remain available while changing sessions on the same page. Interactive Socratic hints, grounded practice-question generation, and persistent personalized guidance remain open.
+
 ## Remaining work checklist
 
 Use this section as the release checklist for the [recovered faculty requirements and milestones](PROJECT_CONTEXT.md#recovered-faculty-requirements-and-milestones). **Completed** means verified at the scope stated here. **Partial** means the current evidence covers only part of the requirement. **Pending** entries need work or acceptance evidence. **Deferred** entries are outside this release checklist's core scope.
@@ -133,14 +142,14 @@ Use this section as the release checklist for the [recovered faculty requirement
 |---|---|---|
 | Sequential early-warning risk classification | Completed locally | Weekly LSTM and tabular XGBoost serve separate day-28 scores. Saved held-out metrics reproduced and all three enrolment examples verified. Use the documented OULAD and calibration limitations in the report and demonstration. |
 | Concept Knowledge Tracing and prerequisite gaps | Partial | Sessions, mastery and prerequisites work across all five local CN modules. Faculty verification, approved bank provisioning and assessment persistence review are open. |
-| Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | Session evidence can prepare a Textbook AI prompt for review and submission. Personalized schedules, grounded practice generation and interactive Socratic hints remain open. |
+| Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | Session evidence produces a dated study plan and can prepare a Textbook AI prompt for review and submission. Grounded practice generation and interactive Socratic hints remain open. |
 | Student and faculty dashboards, GitHub repository and public deployment | Partial | The local dashboard and GitHub repository exist. Verify student and faculty workflows separately, data access, and the approved public deployment. The current live revision and hosting settings remain unverified. |
 
 ### Core delivery and acceptance
 
 | Work | Status | Acceptance evidence to record |
 |---|---|---|
-| Personalized micro-learning and study schedule generation | Pending | A student can review a dated plan tied to assessed concepts, prerequisite gaps, and available study time. Clearly distinguish insufficient assessment evidence. |
+| Personalized micro-learning and study schedule generation | Completed locally | The dated CN plan uses the learner's study-time budget, current mastery and prerequisite evidence. The browser and API checks verified assessment-first guidance, regeneration and reinforcement. |
 | Grounded diagnostic and practice-question generation | Partial | Curated CN diagnostics exist. Verify generated practice questions and answer keys against approved syllabus-aligned evidence before use. |
 | Socratic hints and interactive guided learning | Partial | Prefilled prompts support reasoning and self-checks. Verify staged hints and follow-up interactions with students. |
 | Risk-to-diagnostic-to-coaching flow | Partial | Enrolment lookup and diagnostic-to-coaching handoff are verified locally. Establish and exercise the complete flow, keeping OULAD risk and CN assessment evidence separate. |
@@ -164,6 +173,6 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Textbook figure and diagram retrieval | Deferred until after presentation | Establish reliable retrieval and attribution with approved sources. |
 | Mathematical notation rendering | Deferred from core release | Verify notation fidelity and accessible rendering when prioritized. |
 
-**Recommended next development task** Define and implement a session-scoped personalized micro-learning schedule from verified CN mastery and prerequisite evidence. The current coaching recommendations provide the evidence and next steps for the plan.
+**Recommended next development task** Design and verify a syllabus-grounded, single-concept practice-question flow from a planned activity, including an evidence-gap outcome and claim-to-source checks.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.

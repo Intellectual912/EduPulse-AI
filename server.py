@@ -6,11 +6,12 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
+from datetime import date
 from typing import Annotated, Optional, Dict, Any, List
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from src import cn_diagnostic_service
 
@@ -164,6 +165,31 @@ class CNAnswerInput(BaseModel):
     session_id: str
     question_id: str
     selected_option: str
+
+
+class CNStudyPlanInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    study_date: date
+    available_minutes: StrictInt = 30
+
+    @field_validator("study_date", mode="before")
+    @classmethod
+    def validate_study_date(cls, value):
+        if isinstance(value, str):
+            try:
+                parsed = date.fromisoformat(value)
+                if parsed.isoformat() == value:
+                    return parsed
+            except ValueError:
+                pass
+        raise ValueError("Use a valid study date in YYYY-MM-DD format.")
+
+    @field_validator("available_minutes")
+    @classmethod
+    def validate_available_minutes(cls, value):
+        if value not in (15, 30, 45, 60):
+            raise ValueError("Available minutes must be 15, 30, 45, or 60.")
+        return value
 
 @app.get("/api/health")
 def health():
@@ -979,6 +1005,18 @@ def get_cn_session_mastery(session_id: str):
         "session_id": session_id,
         "mode": "demonstration",
         **service.get_reports(),
+    }
+
+
+@app.post("/api/cn-knowledge-tracing/sessions/{session_id}/study-plan")
+def create_cn_study_plan(session_id: str, payload: CNStudyPlanInput):
+    """Create a deterministic schedule from the current diagnostic evidence."""
+    service = CN_SESSIONS.get(session_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
+    return {
+        "session_id": session_id,
+        **service.get_study_plan(payload.study_date, payload.available_minutes),
     }
 
 @app.post("/api/rag/ask")

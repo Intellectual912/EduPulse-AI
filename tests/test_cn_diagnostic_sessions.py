@@ -280,3 +280,101 @@ def test_sufficient_mastery_offers_one_reinforcement_action(client):
     assert "self-check question about Intro" in practice[0]["prompt"]
     assert "%" not in practice[0]["prompt"]
     assert steps[-1] == practice[0]
+
+
+def study_plan(client, session_id, payload=None):
+    return client.post(f"{CN_API}/sessions/{session_id}/study-plan", json=(
+        payload if payload is not None else {"study_date": "2028-02-29"}
+    ))
+
+
+@pytest.mark.parametrize("budget", [15, 30, 45, 60])
+def test_study_plan_budget_and_repeatability_with_assessed_prerequisite(client, budget):
+    session_id = start_session(client, {})["session_id"]
+    for question in ("intro-a", "intro-b", "advanced-a", "advanced-b"):
+        assert submit(client, session_id, question, "B").status_code == 200
+    evidence = report(client, session_id)
+    payload = {"study_date": "2028-02-29", "available_minutes": budget}
+
+    result = study_plan(client, session_id, payload)
+    assert result.status_code == 200
+    plan = result.json()
+    assert plan == study_plan(client, session_id, payload).json()
+    assert plan["session_id"] == session_id and plan["evidence_revision"] == 4
+    assert plan["study_date"] == payload["study_date"]
+    assert plan["available_minutes"] == budget
+    assert plan["allocated_minutes"] == 15
+    assert plan["remaining_minutes"] == budget - 15
+    assert [(item["concept_id"], item["kind"], item["minutes"]) for item in plan["activities"]] == [
+        ("intro", "study", 15),
+    ]
+    assert "below the 70%" in plan["activities"][0]["reason"]
+    assert "worked example" in plan["activities"][0]["prompt"]
+    assert "self-check" in plan["activities"][0]["prompt"]
+    assert "%" not in plan["activities"][0]["prompt"] and session_id not in plan["activities"][0]["prompt"]
+    assert any(item["concept_id"] == "advanced" and "Intro (Module 1: needs attention)" in item["reason"]
+               for item in plan["deferred"])
+    assert report(client, session_id) == evidence
+
+
+def test_plan_assessment_is_session_scoped_and_deduplicates_shared_prerequisites(client):
+    module_two = start_session(client, {"module": 2})["session_id"]
+    plan = study_plan(client, module_two).json()
+    assert plan["available_minutes"] == 30
+    assert plan["evidence_revision"] == 0
+    assert [item["concept_id"] for item in plan["activities"]] == ["intro"]
+    step = plan["activities"][0]
+    assert step["kind"] == "assessment" and step["minutes"] == 10
+    assert step["module"] == 1 and not step["in_session_scope"]
+    assert "0 attempts" in step["reason"] and "%" not in step["reason"] and "prompt" not in step
+    assert "Module 1 diagnostic" in step["action"] and "do not update this session" in step["action"]
+    assert any(item["concept_id"] == "single" and "too few items" in item["reason"] for item in plan["deferred"])
+    assert plan["remaining_minutes"] == 20
+
+    other_session = start_session(client, {"module": 1})["session_id"]
+    for question in ("intro-a", "intro-b"):
+        assert submit(client, other_session, question).status_code == 200
+    assert study_plan(client, module_two).json() == plan
+
+
+def test_regeneration_uses_new_evidence_and_keeps_reinforcement_behind_targeted_study(client):
+    session_id = start_session(client, {})["session_id"]
+    first = study_plan(client, session_id).json()
+    assert first["activities"][0]["kind"] == "assessment"
+    assert submit(client, session_id, "intro-a").json()["evidence_revision"] == 1
+    assert study_plan(client, session_id).json()["activities"][0]["kind"] == "assessment"
+    for question, option in [("intro-b", "A"), ("advanced-a", "B"), ("advanced-b", "B")]:
+        assert submit(client, session_id, question, option).status_code == 200
+
+    short_plan = study_plan(client, session_id, {"study_date": "2028-02-29", "available_minutes": 15}).json()
+    assert short_plan["allocated_minutes"] == 15 and short_plan["remaining_minutes"] == 0
+    assert [item["kind"] for item in short_plan["activities"]] == ["study"]
+
+    plan = study_plan(client, session_id).json()
+    assert plan["evidence_revision"] == report(client, session_id)["evidence_revision"] == 4
+    assert [(item["concept_id"], item["kind"], item["minutes"]) for item in plan["activities"]] == [
+        ("advanced", "study", 15), ("intro", "reinforcement", 10),
+    ]
+    assert "meets the 70%" in plan["activities"][1]["reason"]
+    assert "justify my reasoning" in plan["activities"][1]["prompt"]
+    assert plan["remaining_minutes"] == 5
+
+
+@pytest.mark.parametrize("overrides", [
+    {"study_date": "2026-02-29"}, {"study_date": "2026-2-01"},
+    {"study_date": "2026-12-09T00:00:00Z"}, {"study_date": 123},
+    {"study_date": None}, {"available_minutes": "30"}, {"available_minutes": True},
+    {"available_minutes": 30.0}, {"available_minutes": 20}, {"available_minutes": -15},
+    {"available_minutes": 120}, {"other_session": "unexpected"},
+])
+def test_plan_rejects_invalid_dates_durations_and_extra_fields(client, overrides):
+    session_id = start_session(client, {})["session_id"]
+    result = study_plan(client, session_id, {"study_date": "2026-12-09", **overrides})
+    assert result.status_code == 422
+
+
+def test_plan_rejects_expired_session_and_missing_date(client):
+    assert study_plan(client, "expired").status_code == 404
+    session_id = start_session(client, {})["session_id"]
+    assert study_plan(client, session_id, {}).status_code == 422
+    assert study_plan(client, session_id, ["2026-12-09"]).status_code == 422

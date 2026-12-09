@@ -1623,6 +1623,61 @@ input[type="range"]::-webkit-slider-thumb:hover {
 #cn-coaching-list button { margin-top: 6px; white-space: normal; }
 #cn-view-progress { margin-top: 16px; }
 
+.cn-study-plan {
+  margin-bottom: 24px;
+  padding: clamp(14px, 2.5vw, 24px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.cn-plan-intro,
+.cn-plan-status,
+.cn-plan-activities p,
+.cn-plan-deferred {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.cn-plan-intro { margin: 6px 0 16px; max-width: 68ch; }
+.cn-plan-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.cn-plan-field { display: grid; gap: 5px; min-width: 0; }
+.cn-plan-field label { font-weight: 650; font-size: 13px; }
+.cn-plan-field :is(input, select) {
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.cn-plan-form .primary-btn { min-height: 42px; margin: 0; }
+.cn-plan-status:not(:empty) { margin-top: 12px; }
+.cn-plan-status[data-state="error"] { color: #9f1239; }
+.cn-plan-result { margin-top: 12px; }
+.cn-plan-summary { font-weight: 650; margin-bottom: 8px; }
+.cn-plan-activities { padding-left: 24px; margin: 0; }
+.cn-plan-activities li { padding: 12px 6px; }
+.cn-plan-activities li + li { border-top: 1px solid var(--border-glass); }
+.cn-plan-activities li::marker { color: var(--brand-cyan); font-weight: 700; }
+.cn-plan-activity-meta { margin: 2px 0 4px; }
+.cn-plan-activities .btn { margin-top: 6px; white-space: normal; }
+.cn-plan-deferred { margin-top: 8px; }
+.cn-plan-deferred summary { cursor: pointer; font-weight: 650; }
+.cn-plan-deferred ul { margin-top: 6px; padding-left: 22px; }
+.cn-plan-deferred li + li { margin-top: 5px; }
+
+@media (max-width: 500px) {
+  .cn-plan-field { flex: 1 1 135px; }
+  .cn-plan-form .primary-btn { flex: 1 1 100%; }
+}
+
 #panel-knowledge-tracing .section-note {
   margin-top: 16px;
   color: var(--text-muted);

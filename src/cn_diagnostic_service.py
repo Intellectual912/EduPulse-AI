@@ -15,6 +15,7 @@ QUESTION_BANK_PATH = DATA_DIR / "cn_diagnostic_questions.json"
 MINIMUM_ATTEMPTS = 2
 MASTERY_THRESHOLD = 0.70
 MAX_COACHING_STEPS = 5
+STUDY_ACTIVITY_MINUTES = {"study": 15, "assessment": 10, "reinforcement": 10}
 
 
 class CNDiagnosticService:
@@ -120,6 +121,7 @@ class CNDiagnosticService:
                 raise ValueError("Question has already been attempted.")
             mastery = self._tracker.update(concept_id, correct)
             self._attempted_questions.add(question_id)
+            evidence_revision = len(self._attempted_questions)
 
         return {
             "question_id": question_id,
@@ -129,6 +131,7 @@ class CNDiagnosticService:
             "explanation": question["explanation"],
             "mastery": mastery,
             "mastery_percentage": round(mastery * 100, 2),
+            "evidence_revision": evidence_revision,
         }
 
     def _concept_progress(self):
@@ -175,6 +178,7 @@ class CNDiagnosticService:
             "mastery_report": mastery,
             "prerequisite_report": prerequisites,
             "coaching_recommendations": self._coaching_recommendations(progress, mastery, prerequisites),
+            "evidence_revision": sum(concept["questions_attempted"] for concept in mastery),
         }
 
     @staticmethod
@@ -195,14 +199,17 @@ class CNDiagnosticService:
         module = prerequisite["module"]
         return (
             f"Assess {name} in a Module {module} diagnostic. "
+            "Answers in another session do not update this session. "
             "A combined readiness estimate requires an all-module session."
         )
 
-    def _prerequisite_report(self, progress):
+    def _prerequisite_report(self, progress, scope=None):
         report = []
+        if scope is None:
+            scope = self._concept_scope
 
         for concept_id, concept in self.concepts.items():
-            if concept_id not in self._concept_scope:
+            if concept_id not in scope:
                 continue
 
             prerequisite_results = []
@@ -258,6 +265,15 @@ class CNDiagnosticService:
         return report
 
     def _coaching_recommendations(self, progress, mastery, prerequisite_report):
+        steps = self._ranked_coaching_steps(progress, mastery, prerequisite_report)
+        # The compact coaching report includes at most one reinforcement suggestion.
+        practice = next((step for step in steps if step["kind"] == "reinforcement"), None)
+        recommendations = [step for step in steps if step["kind"] != "reinforcement"]
+        if practice is not None:
+            recommendations.append(practice)
+        return recommendations[:MAX_COACHING_STEPS]
+
+    def _ranked_coaching_steps(self, progress, mastery, prerequisite_report):
         prerequisite_review = {}
         prerequisite_assessment = {}
         concept_review = {}
@@ -282,7 +298,7 @@ class CNDiagnosticService:
                 concept_review[concept_id] = self._coaching_step(concept, "study")
             elif status == "Insufficient evidence":
                 concept_assessment[concept_id] = self._coaching_step(concept, "assessment")
-            elif not reinforcement and readiness[concept_id] in {"No prerequisites", "Ready"}:
+            elif readiness[concept_id] in {"No prerequisites", "Ready"}:
                 reinforcement[concept_id] = self._coaching_step(concept, "reinforcement")
 
         # Set each target only once so its highest-priority rationale is retained.
@@ -291,7 +307,60 @@ class CNDiagnosticService:
                       concept_assessment, reinforcement):
             for concept_id, step in group.items():
                 ranked.setdefault(concept_id, step)
-        return list(ranked.values())[:MAX_COACHING_STEPS]
+        return list(ranked.values())
+
+    def get_study_plan(self, study_date, available_minutes):
+        """Allocate ranked activities against one read-only evidence snapshot."""
+        progress = self._concept_progress()
+        mastery = self._mastery_report(progress)
+        planning_scope = set(self._concept_scope)
+        pending = list(planning_scope)
+        while pending:
+            for prerequisite in self.concepts[pending.pop()]["prerequisite_concept_ids"]:
+                if prerequisite not in planning_scope and self._evidence_status(progress[prerequisite]) != "Ready":
+                    planning_scope.add(prerequisite)
+                    pending.append(prerequisite)
+
+        prerequisites = self._prerequisite_report(progress, planning_scope)
+        blockers = {
+            row["concept_id"]: [item for item in row["prerequisites"] if item["status"] != "Ready"]
+            for row in prerequisites
+        }
+        remaining = available_minutes
+        activities = []
+        deferred = []
+        for step in self._ranked_coaching_steps(progress, mastery, prerequisites):
+            concept_id = step["concept_id"]
+            kind = step["kind"]
+            in_scope = concept_id in self._concept_scope
+            blocked_by = blockers[concept_id]
+            if blocked_by:
+                needs = ", ".join(
+                    f"{item['concept_name']} (Module {item['module']}: {item['status'].lower()})"
+                    for item in blocked_by
+                )
+                reason = f"Wait for prerequisite evidence to meet the readiness criteria: {needs}."
+            elif kind == "assessment" and self._available_questions[concept_id] < MINIMUM_ATTEMPTS:
+                reason = step["action"]
+            else:
+                minutes = STUDY_ACTIVITY_MINUTES[kind]
+                if minutes <= remaining:
+                    activities.append({**step, "minutes": minutes, "in_session_scope": in_scope})
+                    remaining -= minutes
+                continue
+
+            details = {key: step[key] for key in ("concept_id", "concept_name", "module", "kind")}
+            deferred.append({**details, "reason": reason})
+
+        return {
+            "study_date": study_date,
+            "available_minutes": available_minutes,
+            "allocated_minutes": available_minutes - remaining,
+            "remaining_minutes": remaining,
+            "evidence_revision": sum(concept["questions_attempted"] for concept in mastery),
+            "activities": activities,
+            "deferred": deferred,
+        }
 
     def _coaching_step(self, concept, kind, dependent=None):
         concept_id = concept["concept_id"]

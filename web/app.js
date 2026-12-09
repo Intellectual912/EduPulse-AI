@@ -1513,6 +1513,157 @@ function initTextbookAI() {
 // ==========================================================================
 // Tab 8: Computer Networks Knowledge Tracing
 // ==========================================================================
+function initStudyPlanner(getSessionId, focusAssessment) {
+  const form = document.getElementById('cn-plan-form');
+  const date = document.getElementById('cn-plan-date');
+  const duration = document.getElementById('cn-plan-minutes');
+  const generate = document.getElementById('cn-plan-generate');
+  const status = document.getElementById('cn-plan-status');
+  const result = document.getElementById('cn-plan-result');
+  const summary = document.getElementById('cn-plan-summary');
+  const activities = document.getElementById('cn-plan-activities');
+  const deferred = document.getElementById('cn-plan-deferred');
+  const deferredSummary = document.getElementById('cn-plan-deferred-summary');
+  const deferredList = document.getElementById('cn-plan-deferred-list');
+  const labels = { study: 'Targeted study', assessment: 'Assessment', reinforcement: 'Self-check practice' };
+  const today = new Date();
+  date.value = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+    .map(value => String(value).padStart(2, '0')).join('-');
+
+  let controller;
+  let evidenceRevision = 0;
+  let requested = false;
+
+  function showStatus(message, state = '') {
+    status.textContent = message;
+    status.dataset.state = state;
+  }
+
+  function invalidate(message) {
+    controller?.abort();
+    controller = null;
+    result.hidden = true;
+    summary.textContent = '';
+    activities.replaceChildren();
+    deferredList.replaceChildren();
+    deferred.hidden = true;
+    deferred.open = false;
+    generate.disabled = !getSessionId();
+    generate.textContent = requested ? 'Regenerate plan' : 'Generate plan';
+    showStatus(message);
+  }
+
+  function observe(revision) {
+    if (!(revision > evidenceRevision)) return;
+    evidenceRevision = revision;
+    if (requested && getSessionId()) {
+      invalidate('New diagnostic evidence. Regenerate your plan to use your latest answers.');
+    }
+  }
+
+  function renderPlan(plan) {
+    summary.textContent = `${plan.study_date} · ${plan.available_minutes} min available · ` +
+      `${plan.allocated_minutes} min planned · ${plan.remaining_minutes} min unallocated`;
+    for (const activity of plan.activities) {
+      const item = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = activity.concept_name;
+      const meta = document.createElement('p');
+      meta.className = 'cn-plan-activity-meta';
+      meta.textContent = `${labels[activity.kind]} · Module ${activity.module} · ${activity.minutes} min`;
+      const reason = document.createElement('p');
+      reason.textContent = activity.reason;
+      item.append(title, meta, reason);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-outline';
+      if (activity.prompt) {
+        button.textContent = activity.kind === 'reinforcement' ? 'Practice with Textbook AI' : 'Study with Textbook AI';
+        button.setAttribute('aria-label', `${button.textContent}: ${activity.concept_name}`);
+        button.addEventListener('click', () => openTextbookStudyPrompt(activity.prompt));
+      } else {
+        const action = document.createElement('p');
+        action.textContent = activity.action;
+        item.appendChild(action);
+        button.textContent = activity.in_session_scope ? 'Return to diagnostic' : 'Go to module selector';
+        button.addEventListener('click', () => focusAssessment(activity.in_session_scope));
+      }
+      item.appendChild(button);
+      activities.appendChild(item);
+    }
+    for (const step of plan.deferred) {
+      const item = document.createElement('li');
+      item.textContent = `${step.concept_name} · Module ${step.module}. ${step.reason}`;
+      deferredList.appendChild(item);
+    }
+    deferred.hidden = plan.deferred.length === 0;
+    deferredSummary.textContent = `${plan.deferred.length} deferred ${plan.deferred.length === 1 ? 'activity' : 'activities'}`;
+    result.hidden = false;
+    const message = !plan.activities.length ? 'No useful activity fits the current evidence and study time.'
+      : plan.evidence_revision === 0 ? 'Start with assessment to collect evidence for later study.'
+      : 'Plan ready. Diagnostic answers determine prerequisite readiness.';
+    showStatus(message, plan.activities.length ? 'ready' : 'empty');
+  }
+
+  form.addEventListener('input', () => {
+    if (requested && getSessionId()) {
+      invalidate('Study preferences changed. Regenerate your plan for the new date or duration.');
+    }
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const session = getSessionId();
+    if (!session) return;
+
+    requested = true;
+    invalidate('Generating your study plan…');
+    controller = new AbortController();
+    const { signal } = controller;
+    const inputs = { study_date: date.value, available_minutes: Number(duration.value) };
+    generate.disabled = true;
+    try {
+      const response = await fetch(`${API_BASE}/api/cn-knowledge-tracing/sessions/${encodeURIComponent(session)}/study-plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal,
+        body: JSON.stringify(inputs),
+      });
+      if (!response.ok) {
+        if (response.status === 404) throw new Error('This diagnostic session has expired. Start a new session.');
+        if (response.status === 422) throw new Error('Choose a valid date and one of the available study durations.');
+        throw new Error('Your plan could not be generated. Please try again.');
+      }
+      const plan = await response.json();
+      if (signal.aborted || getSessionId() !== session) return;
+      if (plan.session_id !== session || plan.evidence_revision < evidenceRevision ||
+          inputs.study_date !== date.value || inputs.available_minutes !== Number(duration.value)) {
+        showStatus('This plan is outdated. Regenerate it using your current study preferences and evidence.');
+        return;
+      }
+      evidenceRevision = plan.evidence_revision;
+      renderPlan(plan);
+    } catch (error) {
+      if (!signal.aborted) showStatus(error.message, 'error');
+    } finally {
+      if (!signal.aborted) {
+        controller = null;
+        generate.disabled = !getSessionId();
+      }
+    }
+  });
+
+  return {
+    reset(message = '') {
+      evidenceRevision = 0;
+      requested = false;
+      invalidate(message);
+    },
+    invalidate,
+    observe,
+  };
+}
+
 function initKnowledgeTracing() {
   const startButton = document.getElementById('cn-start-btn');
   const moduleSelect = document.getElementById('cn-module-select');
@@ -1538,6 +1689,7 @@ function initKnowledgeTracing() {
   }
 
   let sessionId = null;
+  let sessionModule = null;
   let questions = [];
   let currentIndex = 0;
   let selectedOption = null;
@@ -1545,6 +1697,10 @@ function initKnowledgeTracing() {
   let sessionController;
   let masteryController;
   const availableModules = new Map();
+  const planner = initStudyPlanner(
+    () => sessionModule === Number(moduleSelect.value) ? sessionId : null,
+    inScope => (inScope ? progress : moduleSelect).focus(),
+  );
 
   function showModuleCount() {
     const module = availableModules.get(Number(moduleSelect.value));
@@ -1579,7 +1735,13 @@ function initKnowledgeTracing() {
     }
   }
 
-  moduleSelect.addEventListener('change', showModuleCount);
+  moduleSelect.addEventListener('change', () => {
+    showModuleCount();
+    planner.invalidate(sessionModule === Number(moduleSelect.value)
+      ? 'Generate a plan for the current diagnostic.'
+      : 'Start a diagnostic for the selected module to plan with its evidence.');
+    dismissTextbookStudyDraft(true);
+  });
   loadModules();
 
   function renderQuestion() {
@@ -1620,9 +1782,9 @@ function initKnowledgeTracing() {
     submitButton.textContent = 'Submit Answer';
   }
 
-  function clearMasteryReport() {
+  function clearMasteryReport(keepOpen = false) {
     masteryController?.abort();
-    masteryContainer.hidden = true;
+    masteryContainer.hidden = !keepOpen;
     coaching.hidden = true;
     coachingList.replaceChildren();
     masteryReport.replaceChildren();
@@ -1658,7 +1820,7 @@ function initKnowledgeTracing() {
     coaching.hidden = steps.length === 0;
   }
 
-  async function loadMasteryReport() {
+  async function loadMasteryReport(focus = true) {
     if (!sessionId) return;
     masteryController?.abort();
     masteryController = new AbortController();
@@ -1675,6 +1837,7 @@ function initKnowledgeTracing() {
 
       const data = await response.json();
       if (signal.aborted) return;
+      planner.observe(data.evidence_revision);
       masteryReport.replaceChildren();
 
       (data.mastery_report || []).forEach(item => {
@@ -1738,19 +1901,22 @@ function initKnowledgeTracing() {
 
       renderCoachingRecommendations(data.coaching_recommendations || []);
       masteryContainer.hidden = false;
-      masteryTitle.focus();
+      if (focus) masteryTitle.focus();
     } catch (error) {
       if (!signal.aborted) status.textContent = `Mastery report error: ${error.message}`;
     }
   }
 
-  viewProgress.addEventListener('click', loadMasteryReport);
+  viewProgress.addEventListener('click', () => loadMasteryReport());
 
   startButton.addEventListener('click', async () => {
     sessionController?.abort();
     sessionController = new AbortController();
     const { signal } = sessionController;
+    const requestedModule = Number(moduleSelect.value);
     sessionId = null;
+    sessionModule = null;
+    planner.reset();
     startButton.disabled = true;
     startButton.textContent = 'Starting...';
     status.textContent = 'Creating diagnostic session...';
@@ -1768,7 +1934,7 @@ function initKnowledgeTracing() {
           headers: { 'Content-Type': 'application/json' },
           signal,
           body: JSON.stringify({
-            module: Number(moduleSelect.value)
+            module: requestedModule
           })
         }
       );
@@ -1781,6 +1947,9 @@ function initKnowledgeTracing() {
       }
 
       sessionId = data.session_id;
+      sessionModule = requestedModule;
+      planner.reset(sessionModule === Number(moduleSelect.value) ? '' :
+        'Start a diagnostic for the selected module to plan with its evidence.');
       questions = data.questions || [];
       currentIndex = 0;
 
@@ -1849,7 +2018,9 @@ function initKnowledgeTracing() {
       }
 
       answered = true;
-      clearMasteryReport();
+      const reportWasOpen = !masteryContainer.hidden;
+      clearMasteryReport(reportWasOpen);
+      planner.observe(data.evidence_revision);
 
       feedback.textContent =
         `${data.correct ? 'Correct!' : 'Incorrect.'} ` +
@@ -1863,6 +2034,7 @@ function initKnowledgeTracing() {
           : 'Next Question';
 
       submitButton.disabled = false;
+      if (reportWasOpen) await loadMasteryReport(false);
     } catch (error) {
       if (signal.aborted) return;
       optionInputs.forEach(radio => { radio.disabled = false; });

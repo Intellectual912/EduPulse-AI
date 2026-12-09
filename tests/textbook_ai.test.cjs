@@ -34,6 +34,8 @@ function element(tag) {
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.append(child); },
     replaceChildren(...children) { this.children = children; },
+    querySelectorAll(tagName) { return this.children.flatMap(child =>
+      child.tag === tagName ? [child] : child.querySelectorAll?.(tagName) || []); },
     set innerHTML(_) { assert.fail('Textbook AI must append a sanitized fragment or render text'); },
     set textContent(text) { this.text = text; this.children = []; },
     get textContent() { return this.text; },
@@ -71,6 +73,7 @@ function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnos
   get('panel-textbook').id = 'panel-textbook';
   get('panel-knowledge-tracing').id = 'panel-knowledge-tracing';
   get('cn-module-select').options = [{ value: '1' }, { value: '2' }];
+  get('cn-plan-minutes').value = '30';
   vm.runInContext(app + '\ninitTextbookAI();', sandbox);
   if (diagnostic) vm.runInContext('initKnowledgeTracing();', sandbox);
   const event = { preventDefault() {} };
@@ -282,11 +285,11 @@ const coachingReport = {
   }],
 };
 
-function setupCoaching(loadReport) {
+function setupCoaching(loadReport, { loadPlan, submitAnswer } = {}) {
   let sessions = 0;
   return setup({
     diagnostic: true,
-    load(url) {
+    load(url, options) {
       const pathname = new URL(url).pathname;
       if (pathname === '/api/cn-knowledge-tracing/modules') {
         return respond({ modules: [{ module: 1, question_count: 1 }, { module: 2, question_count: 1 }] });
@@ -298,11 +301,129 @@ function setupCoaching(loadReport) {
         });
       }
       if (pathname.endsWith('/mastery')) return loadReport?.() ?? respond(coachingReport);
+      if (pathname.endsWith('/study-plan')) return loadPlan(pathname, JSON.parse(options.body));
+      if (pathname.endsWith('/answer')) return submitAnswer();
       if (pathname === '/api/rag/ask') return respond(fixture);
       assert.fail('Unexpected request ' + pathname);
     },
   });
 }
+
+function plannerResult(pathname, inputs, overrides = {}) {
+  return {
+    ...inputs, session_id: pathname.split('/').at(-2), evidence_revision: 0,
+    allocated_minutes: 10, remaining_minutes: inputs.available_minutes - 10,
+    activities: [{
+      kind: 'reinforcement', concept_name: 'TCP Congestion Control', module: 4,
+      minutes: 10, reason: 'Evidence supports a self-check.', prompt: practicePrompt,
+    }],
+    deferred: [], ...overrides,
+  };
+}
+
+async function openPlanner(context) {
+  await new Promise(setImmediate);
+  await context.get('cn-start-btn').listeners.click();
+  await context.get('cn-view-progress').listeners.click();
+  return () => context.get('cn-plan-form').listeners.submit({ preventDefault() {} });
+}
+
+test('the plan preserves local planning inputs and prepares an editable prompt without a provider call', async () => {
+  const context = setupCoaching(null, {
+    loadPlan: (pathname, inputs) => respond(plannerResult(pathname, inputs)),
+  });
+  const { get, requests, submit } = context;
+  const generate = await openPlanner(context);
+  const now = new Date();
+  const localDate = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map(part => String(part).padStart(2, '0')).join('-');
+  assert.equal(get('cn-plan-date').value, localDate);
+  assert.equal(get('cn-plan-minutes').value, '30');
+  get('cn-plan-date').value = '2026-12-18';
+  get('cn-plan-minutes').value = '45';
+  await generate();
+  const planRequest = requests.find(request => request.url.endsWith('/study-plan'));
+  assert.match(planRequest.url, /session-1\/study-plan$/);
+  assert.deepEqual(JSON.parse(planRequest.options.body), { study_date: '2026-12-18', available_minutes: 45 });
+  assert.match(get('cn-plan-summary').textContent, /45 min available.*10 min planned.*35 min unallocated/);
+  get('cn-plan-activities').children[0].children.at(-1).listeners.click();
+  assert.equal(get('rag-question').value, practicePrompt);
+  assert.equal(get('rag-subject').value, 'Computer Networks');
+  assert.equal(get('rag-question').focused, true);
+  assert.equal(requests.filter(request => request.url.endsWith('/api/rag/ask')).length, 0);
+
+  get('rag-question').value += ' Show a concrete example.';
+  await submit();
+  const rag = requests.filter(request => request.url.endsWith('/api/rag/ask'));
+  assert.equal(rag.length, 1);
+  assert.deepEqual(JSON.parse(rag[0].options.body), {
+    question: practicePrompt + ' Show a concrete example.', subject: 'Computer Networks', top_k: 5,
+  });
+  await get('cn-start-btn').listeners.click();
+  assert.equal(get('cn-plan-date').value, '2026-12-18');
+  assert.equal(get('cn-plan-minutes').value, '45');
+});
+
+for (const change of ['date', 'duration', 'module selection', 'new session', 'new evidence']) {
+  test(`ignores a delayed study plan after ${change} changes`, async () => {
+    let respondLater;
+    let numberOfPlans = 0;
+    const context = setupCoaching(null, {
+      loadPlan(pathname, inputs) {
+        if (++numberOfPlans > 1) return respond(plannerResult(pathname, inputs, { evidence_revision: 1 }));
+        return new Promise(resolve => { respondLater = () => resolve(respond(plannerResult(pathname, inputs))); });
+      },
+      submitAnswer: () => respond({ evidence_revision: 1, correct: true, mastery_percentage: 60 }),
+    });
+    const { get, requests } = context;
+    const generate = await openPlanner(context);
+    const loading = generate();
+    const initialRequest = requests.at(-1);
+
+    if (change === 'date' || change === 'duration') {
+      get(change === 'date' ? 'cn-plan-date' : 'cn-plan-minutes').value = change === 'date' ? '2026-12-18' : '15';
+      get('cn-plan-form').listeners.input();
+    } else if (change === 'module selection') {
+      get('cn-module-select').value = '2';
+      get('cn-module-select').listeners.change();
+      assert.equal(get('cn-plan-generate').disabled, true);
+    } else if (change === 'new session') {
+      await get('cn-start-btn').listeners.click();
+    } else {
+      get('cn-answer-options').children[0].children[0].listeners.change();
+      await get('cn-submit-answer-btn').listeners.click();
+      assert.match(get('cn-plan-status').textContent, /New diagnostic evidence/);
+    }
+
+    respondLater();
+    await loading;
+    assert.equal(initialRequest.options.signal.aborted, true);
+    assert.equal(get('cn-plan-result').hidden, true);
+    assert.equal(get('cn-plan-activities').children.length, 0);
+    if (change === 'new evidence') {
+      await generate();
+      assert.equal(get('cn-plan-result').hidden, false);
+    }
+  });
+}
+
+test('the planner displays an empty budget honestly and can retry after a request error', async () => {
+  let plans = 0;
+  const context = setupCoaching(null, {
+    loadPlan(pathname, inputs) {
+      return ++plans === 1 ? { ok: false, status: 500 } : respond(plannerResult(pathname, inputs, {
+        activities: [], allocated_minutes: 0, remaining_minutes: inputs.available_minutes,
+      }));
+    },
+  });
+  const generate = await openPlanner(context);
+  await generate();
+  assert.equal(context.get('cn-plan-status').dataset.state, 'error');
+  assert.equal(context.get('cn-plan-generate').disabled, false);
+  await generate();
+  assert.equal(context.get('cn-plan-status').dataset.state, 'empty');
+  assert.match(context.get('cn-plan-summary').textContent, /0 min planned.*30 min unallocated/);
+});
 
 test('coaching opens an editable Computer Networks prompt with no RAG request until submission', async () => {
   const { get, requests, submit } = setupCoaching();
