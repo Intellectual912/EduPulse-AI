@@ -722,14 +722,14 @@
       <section class="tab-panel" id="panel-knowledge-tracing">
         <div class="panel-header">
           <div>
-            <h2 class="section-heading">Computer Networks Knowledge Tracing</h2>
-            <p class="section-desc">Assess concept understanding through diagnostic questions and Bayesian Knowledge Tracing.</p>
+            <h2 class="section-heading" id="cn-learning-title" tabindex="-1">Computer Networks Knowledge Tracing</h2>
+            <p class="section-desc">VTU learner workspace. Your answers in this diagnostic guide mastery, study planning and practice. OULAD enrolments and predictions stay in the cohort dashboard.</p>
           </div>
         </div>
 
         <div class="glass-card section-card">
           <div class="form-group">
-            <label for="cn-module-select">Select Module</label>
+            <label for="cn-module-select">Module for a new diagnostic</label>
             <select id="cn-module-select" aria-describedby="cn-module-count" disabled>
               <option value="1">Module 1 - Network Fundamentals</option>
               <option value="2">Module 2 - Data Link Layer</option>
@@ -740,9 +740,10 @@
             <p class="card-subtitle" id="cn-module-count" aria-live="polite">Checking available draft questions…</p>
           </div>
 
-          <button class="primary-btn" id="cn-start-btn" type="button" disabled>
-            Start Diagnostic Session
-          </button>
+          <div class="cn-session-actions">
+            <button class="btn btn-outline" id="cn-resume-btn" type="button" hidden>Resume current session</button>
+            <button class="primary-btn" id="cn-start-btn" type="button" disabled>Start diagnostic session</button>
+          </div>
 
           <div id="cn-session-status" class="rag-status" aria-live="polite"></div>
 
@@ -853,7 +854,7 @@
       <div class="student-drawer" id="student-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="modal-student-name">
         <div class="drawer-header">
           <div class="drawer-title-group">
-            <span class="drawer-eyebrow">Student Performance Profile</span>
+            <span class="drawer-eyebrow">OULAD demonstration enrolment</span>
             <h2 class="drawer-title" id="modal-student-name">Student #11391</h2>
             <div class="drawer-meta-tags" id="modal-meta-tags">
               <!-- Module, Presentation, Risk Badge -->

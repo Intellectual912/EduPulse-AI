@@ -23,6 +23,7 @@ function element(tag) {
     addEventListener(name, callback) { this.listeners[name] = callback; },
     dispatchEvent(event) { return this.listeners[event.type]?.(event); },
     classList: {
+      remove(name) { classes.delete(name); },
       toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
       contains(name) { return classes.has(name); },
     },
@@ -42,7 +43,7 @@ function element(tag) {
   };
 }
 
-function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnostic = false } = {}) {
+function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnostic = false, confirm = () => true } = {}) {
   const elements = new Map();
   const requests = [];
   const get = id => {
@@ -50,7 +51,7 @@ function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnos
     return elements.get(id);
   };
   const sandbox = vm.createContext({
-    window: { location: { origin: 'http://localhost' }, marked, DOMPurify },
+    window: { location: { origin: 'http://localhost' }, marked, DOMPurify, confirm },
     document: {
       getElementById: get, createElement: element, addEventListener() {},
       querySelectorAll(selector) {
@@ -77,7 +78,8 @@ function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnos
   vm.runInContext(app + '\ninitTextbookAI();', sandbox);
   if (diagnostic) vm.runInContext('initKnowledgeTracing();', sandbox);
   const event = { preventDefault() {} };
-  return { get, requests, submit: () => get('rag-form').listeners.submit(event) };
+  return { get, requests, openLearningSupport: sandbox.openLearningSupport,
+    submit: () => get('rag-form').listeners.submit(event) };
 }
 
 for (const [payload, mode, status] of [
@@ -285,18 +287,20 @@ const coachingReport = {
   }],
 };
 
-function setupCoaching(loadReport, { loadPlan, submitAnswer, loadPractice } = {}) {
+function setupCoaching(loadReport, { loadPlan, submitAnswer, loadPractice, confirm, startSession } = {}) {
   let sessions = 0;
   return setup({
     diagnostic: true,
+    confirm,
     load(url, options) {
       const pathname = new URL(url).pathname;
       if (pathname === '/api/cn-knowledge-tracing/modules') {
         return respond({ modules: [{ module: 1, question_count: 1 }, { module: 2, question_count: 1 }] });
       }
       if (pathname === '/api/cn-knowledge-tracing/sessions') {
-        return respond({
-          session_id: 'session-' + ++sessions,
+        sessions++;
+        return startSession?.(sessions) ?? respond({
+          session_id: 'session-' + sessions,
           questions: [{ question_id: 'example', question: 'A practice question', options: { A: 'Option' } }],
         });
       }
@@ -366,7 +370,7 @@ test('the plan preserves local planning inputs and prepares an editable prompt w
   assert.equal(get('cn-plan-minutes').value, '45');
 });
 
-for (const change of ['date', 'duration', 'module selection', 'new session', 'new evidence']) {
+for (const change of ['date', 'duration', 'new session', 'new evidence']) {
   test(`ignores a delayed study plan after ${change} changes`, async () => {
     let respondLater;
     let numberOfPlans = 0;
@@ -385,10 +389,6 @@ for (const change of ['date', 'duration', 'module selection', 'new session', 'ne
     if (change === 'date' || change === 'duration') {
       get(change === 'date' ? 'cn-plan-date' : 'cn-plan-minutes').value = change === 'date' ? '2026-12-18' : '15';
       get('cn-plan-form').listeners.input();
-    } else if (change === 'module selection') {
-      get('cn-module-select').value = '2';
-      get('cn-module-select').listeners.change();
-      assert.equal(get('cn-plan-generate').disabled, true);
     } else if (change === 'new session') {
       await get('cn-start-btn').listeners.click();
     } else {
@@ -567,7 +567,7 @@ for (const [outcome, message, state] of [
   });
 }
 
-for (const change of ['return to plan', 'module change', 'new session']) {
+for (const change of ['return to plan', 'new session']) {
   test(`practice does not display a late generation response after ${change}`, async () => {
     let finish;
     const context = setupCoaching(null, { loadPractice: () => new Promise(resolve => { finish = resolve; }) });
@@ -579,10 +579,7 @@ for (const change of ['return to plan', 'module change', 'new session']) {
     await get('cn-practice-generate').listeners.click();
     assert.equal(requests.at(-1), request);
     if (change === 'return to plan') get('cn-practice-return').listeners.click();
-    else if (change === 'module change') {
-      get('cn-module-select').value = '2';
-      get('cn-module-select').listeners.change();
-    } else await get('cn-start-btn').listeners.click();
+    else await get('cn-start-btn').listeners.click();
     finish(respond(generatedQuestion));
     await pending;
     assert.equal(request.options.signal.aborted, true);
@@ -700,4 +697,56 @@ test('a delayed guided hint does not appear after leaving the exercise', async (
   await pending;
   assert.equal(requests.at(-1).options.signal.aborted, true);
   assert.equal(get('cn-guided-hints').children.length, 0);
+});
+
+test('opening learning support and changing the next module preserve the active plan and guided exercise', async () => {
+  const context = setupCoaching(null, {
+    loadPlan: (pathname, inputs) => respond(plannerResult(pathname, inputs)),
+    loadPractice: () => respond({ ...generatedQuestion, mode: 'guided', stage: 'predict', revision: 0 }),
+  });
+  const generate = await openPlanner(context);
+  await generate();
+  const { get, requests, openLearningSupport } = context;
+  const summary = get('cn-plan-summary').textContent;
+  get('cn-plan-activities').children[0].children.find(button => button.textContent === 'Learn with hints').listeners.click();
+  await get('cn-practice-generate').listeners.click();
+  const beforeHandoff = requests.length;
+  openLearningSupport();
+  assert.equal(get('panel-knowledge-tracing').classList.contains('active'), true);
+  assert.equal(get('cn-resume-btn').focused, true);
+  assert.equal(requests.length, beforeHandoff);
+  get('cn-module-select').value = '2';
+  get('cn-module-select').listeners.change();
+  get('cn-resume-btn').listeners.click();
+  assert.equal(get('cn-practice-title').focused, true);
+  assert.equal(get('cn-practice-question').hidden, false);
+  assert.equal(get('cn-plan-summary').textContent, summary);
+  assert.equal(get('cn-resume-btn').textContent, 'Resume Module 1 session');
+  assert.deepEqual(requests.filter(r => r.url.endsWith('/sessions')).map(r => JSON.parse(r.options.body)), [{ module: 1 }]);
+});
+
+test('declining or failing a new diagnostic keeps the current session available', async () => {
+  let approve = false;
+  const context = setupCoaching(null, {
+    confirm: () => approve,
+    startSession: count => count === 2 ? { ok: false, json: async () => ({ detail: 'Unavailable' }) } : undefined,
+    loadPlan: (pathname, inputs) => respond(plannerResult(pathname, inputs)),
+  });
+  const generate = await openPlanner(context);
+  await generate();
+  const { get, requests } = context;
+  const original = get('cn-plan-summary').textContent;
+  get('cn-module-select').value = '2';
+  get('cn-module-select').listeners.change();
+  const count = requests.length;
+  await get('cn-start-btn').listeners.click();
+  assert.equal(requests.length, count);
+  approve = true;
+  await get('cn-start-btn').listeners.click();
+  assert.deepEqual(JSON.parse(requests.at(-1).options.body), { module: 2 });
+  assert.match(get('cn-session-status').textContent, /current session is still available/);
+  assert.equal(get('cn-plan-result').hidden, false);
+  assert.equal(get('cn-plan-summary').textContent, original);
+  await generate();
+  assert.match(requests.at(-1).url, /session-1\/study-plan$/);
 });

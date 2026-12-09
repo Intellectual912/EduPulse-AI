@@ -28,7 +28,8 @@
 - **Saved GitHub checkpoint** `e1efe1d11e7ad791b87421244ca12f8713c4c9f0` on `dev/edupulse-stabilization`, with message `Record remaining faculty requirements and release roadmap`. Local and remote development refs matched at the start of the planner task.
 - **Saved study planner checkpoint** `ce358d73ebe45a82b8aab3b9db5fe90a0708a6ce`, with message `Implement evidence-based personalized micro-learning schedules`. It is local on `dev/edupulse-stabilization`.
 - **Saved grounded practice checkpoint** `2c8645c19b0f2b4dd76ee388b18af061d275b83b`, with message `Implement and validate textbook-grounded interactive practice`. The four acceptance artifacts were copied to a private local evidence directory outside Git and verified by SHA-256.
-- **Current task** Interactive Socratic coaching through guided CN practice. The guided-learning changes remain uncommitted for review.
+- **Saved Socratic checkpoint** `5c58e3f0973410f64082356dfd0553c0ce4cde9b`, with message `Integrate structured Socratic guided learning`.
+- **Current task** Risk-to-learning integration between the cohort drawer and the independent VTU Computer Networks learner workflow. The integration changes remain uncommitted for review.
 
 ## Deployment resource inventory
 
@@ -191,6 +192,12 @@ The guided exercise uses the grounded practice question and one-item session slo
 
 The full suite passed **202/202 pytest cases in 18.50 s**, **36/36 Node regressions**, and `node --check web/app.js`. The offline localhost harness passed **61/61** checks, including ordinary practice, Textbook AI backup and citation warnings, all five CN modules, and three established XGBoost/LSTM reference pairs. Headless Chrome exercised the full study-plan-to-guided-practice flow at **1440 × 1000**, **1920 × 1080**, and **390 × 844**. Checks included keyboard selection, long-text wrapping without horizontal overflow, two hints, correct and incorrect answers, evidence-gap recovery, and return to the original plan. Chrome also verified that the hint button disappears when the two hints are exhausted. Provider transports were mocked. There were no live AI requests or provider calls for guided steps after generation.
 
+### Risk-to-learning integration
+
+**Explore learning support** opens Knowledge Tracing from the OULAD drawer at all risk tiers and when a model is unavailable. The two prediction cards maintain their individual results and decision criteria. The drawer provides general support guidance and faculty notes, with no inference about CN concept weaknesses. Navigation makes no network request and transfers no enrolment data. The existing learner session, plan, and guided item remain available. Starting a replacement diagnostic requires confirmation and a successful response. [Workflow and evidence boundaries](PROJECT_CONTEXT.md#risk-to-learning-pathway).
+
+The full suite passed **202/202 pytest** in **20.12 s**, **40/40 Node regressions** and JavaScript syntax checking. Localhost API verification passed **61/61** checks. Headless Chrome verified **1440 × 1000**, **1920 × 1080**, and **390 × 844**. It went from the cohort drawer through a Module 1 diagnostic, mastery, a study plan, grounded practice, and guided feedback. It checked keyboard navigation, long-text wrapping, model outage recovery, preservation across an enrolment switch, confirmation cancellation, and no horizontal overflow. All three reference prediction pairs matched their existing values: 18.6% / 46.6% for `6516 / AAA / 2014J`, 90.7% / 59.2% for `80329 / CCC / 2014J`, and 46.4% / 34.7% for `80329 / DDD / 2014J` (XGBoost / LSTM). Provider transports were mocked. Live provider quality, academic verification, and release acceptance remain open.
+
 ## Remaining work checklist
 
 Use this section as the release checklist for the [recovered faculty requirements and milestones](PROJECT_CONTEXT.md#recovered-faculty-requirements-and-milestones). **Completed** means verified at the scope stated here. **Partial** means the current evidence covers only part of the requirement. **Pending** entries need work or acceptance evidence. **Deferred** entries are outside this release checklist's core scope.
@@ -211,9 +218,9 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Personalized micro-learning and study schedule generation | Completed locally | The dated CN plan uses the learner's study-time budget, current mastery and prerequisite evidence. The browser and API checks verified assessment-first guidance, regeneration and reinforcement. |
 | Grounded diagnostic and practice-question generation | Partial | The CN practice flow validates question structure and evidence identity. Review genuine outputs against approved syllabus-aligned sources and keep them separate from curated diagnostic assessment. |
 | Socratic hints and interactive guided learning | Implemented locally | Guided practice supports an initial prediction, graduated reasoning prompts, revision and reflection. Review question accuracy, hint usefulness, and learner interaction before release. |
-| Risk-to-diagnostic-to-coaching flow | Partial | Enrolment lookup and diagnostic-to-coaching handoff are verified locally. Establish and exercise the complete flow, keeping OULAD risk and CN assessment evidence separate. |
+| Risk-to-diagnostic-to-coaching flow | Completed locally | The faculty demonstration drawer and independent learner workspace are linked. The local flow covers diagnostics, mastery, personalized planning, and practice or guided learning. Faculty, student, and release acceptance remain open. |
 | Student and faculty workflows | Pending | Run separate student and faculty task walkthroughs, covering mobile navigation, faculty demo display, permissions, and failure states. |
-| Assessment persistence review | Pending | Define persistence, restart behavior, data retention and access requirements. Current BKT sessions are in memory. |
+| Assessment persistence and session expiry | Pending | Define persistence, expiry, restart behavior, data retention and access requirements. Current BKT and practice sessions are in memory. |
 | RAG comparisons and evidence gaps | Partial | Expand the local benchmark beyond 16 queries and check complete comparative evidence and appropriate abstention. |
 | Claim-level citation accuracy | Partial | Citation page metadata is checked. Review each material claim against its cited passage in a held-out answer set. |
 | Genuine provider fallback | Pending | Local mocks verify response handling. When authorized, observe a real fallback from the primary to the backup provider and capture sanitized evidence. |

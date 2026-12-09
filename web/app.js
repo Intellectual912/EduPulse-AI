@@ -884,7 +884,7 @@ function initModal() {
   const closeBtn = document.getElementById('btn-close-modal');
 
   if (closeBtn) {
-    closeBtn.addEventListener('click', closeModal);
+    closeBtn.addEventListener('click', () => closeModal());
   }
 
   if (backdrop) {
@@ -901,16 +901,15 @@ function initModal() {
 let activeStudentRequest;
 let drawerTrigger;
 
-function closeModal() {
+function closeModal({ restoreFocus = true } = {}) {
   activeStudentRequest?.abort();
   const backdrop = document.getElementById('student-modal-backdrop');
   if (backdrop) backdrop.classList.remove('open');
-  if (drawerTrigger?.isConnected) drawerTrigger.focus();
+  if (restoreFocus && drawerTrigger?.isConnected) drawerTrigger.focus();
   drawerTrigger = null;
 }
 
-function renderModelPrediction(data, isLstm = false) {
-  const bodyEl = document.getElementById('modal-drawer-body');
+function renderModelPrediction(data, isLstm = false, bodyEl = document.getElementById('modal-drawer-body')) {
   if (!bodyEl) return;
 
   const section = document.createElement('section');
@@ -955,18 +954,114 @@ function renderModelPrediction(data, isLstm = false) {
   bodyEl.appendChild(section);
 }
 
-function renderModelPredictionError(message) {
-  const bodyEl = document.getElementById('modal-drawer-body');
-  if (!bodyEl) return;
+function describeLearningSupport(xgb, lstm) {
+  if (xgb === 'loading' || lstm === 'loading') return 'Model results are loading. Learning support is available now.';
+  if (!xgb || !lstm) {
+    if (!xgb && !lstm) return 'Both predictions are unavailable. Review recorded coursework and activity, and ask about barriers before deciding what support may help.';
+    const model = xgb ? 'Weekly LSTM' : 'XGBoost';
+    return `${model} is unavailable. Use the available result as one signal and review coursework, activity and possible barriers before acting.`;
+  }
+  if (xgb === 'Moderate Risk') {
+    return `XGBoost suggests monitoring, and Weekly LSTM classifies this enrolment as ${lstm}. ${lstm === 'At Risk'
+      ? 'Offer a check-in about coursework, study routines or access barriers.' : 'Agree on a routine check-in and review upcoming deadlines.'}`;
+  }
+  const xgbConcern = xgb === 'Elevated Risk' || xgb === 'Critical Risk';
+  const lstmConcern = lstm === 'At Risk';
+  if (xgbConcern !== lstmConcern) {
+    return 'The models signal different levels of concern under their own criteria. Keep the scores separate. Check recent coursework and activity, and ask about barriers before deciding on support.';
+  }
+  return xgbConcern
+    ? 'Both models flag this enrolment under their own criteria. Consider a timely check-in about coursework, study routines or access barriers.'
+    : 'Neither model flags a higher level of concern for this enrolment. Offer routine check-ins and keep learning support available.';
+}
 
-  document.getElementById('model-prediction-section')?.remove();
+function openLearningSupport() {
+  closeModal({ restoreFocus: false });
+  switchTab('knowledge-tracing');
+  document.getElementById('nav-toggle')?.setAttribute('aria-expanded', 'false');
+  const resume = document.getElementById('cn-resume-btn');
+  (resume && !resume.hidden ? resume : document.getElementById('cn-learning-title'))?.focus();
+}
 
-  const section = document.createElement('section');
-  section.id = 'model-prediction-section';
-  section.style.cssText = 'margin-top: 20px; padding: 18px;';
-  section.textContent = message;
+function renderLearningSupport(bodyEl, riskProfile) {
+  const card = document.createElement('section');
+  card.className = 'drawer-learning-support';
+  const heading = document.createElement('h3');
+  heading.className = 'drawer-section-title';
+  heading.textContent = 'Learning support';
+  const interpretation = document.createElement('p');
+  interpretation.id = 'drawer-risk-interpretation';
+  interpretation.setAttribute('role', 'status');
+  interpretation.textContent = describeLearningSupport('loading', 'loading');
+  const scope = document.createElement('p');
+  scope.textContent = 'These predictions describe an OULAD demonstration enrolment. Computer Networks Knowledge Tracing is a separate VTU learning session. Its recommendations come from answers given in that session.';
+  const button = document.createElement('button');
+  button.id = 'open-learning-support';
+  button.type = 'button';
+  button.className = 'btn btn-primary';
+  button.textContent = 'Explore learning support';
+  button.addEventListener('click', openLearningSupport);
+  card.append(heading, interpretation, scope, button);
+  if (riskProfile?.recommended_action) {
+    const detail = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Faculty note based on day-28 activity';
+    const recommendation = document.createElement('p');
+    recommendation.textContent = riskProfile.recommended_action;
+    detail.append(summary, recommendation);
+    if (riskProfile.socratic_coaching_prompt) {
+      const draft = document.createElement('blockquote');
+      draft.className = 'socratic-prompt';
+      draft.textContent = riskProfile.socratic_coaching_prompt;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'btn btn-outline btn-sm';
+      copy.textContent = 'Copy draft outreach';
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(draft.textContent);
+          copy.textContent = 'Draft copied';
+        } catch {
+          copy.textContent = 'Clipboard unavailable';
+        }
+      });
+      detail.append(draft, copy);
+    }
+    card.append(detail);
+  }
+  bodyEl.prepend(card);
+  return interpretation;
+}
 
-  bodyEl.appendChild(section);
+function renderPredictionNotice(slot, model, message) {
+  const card = document.createElement('section');
+  card.className = 'drawer-model-card';
+  const title = document.createElement('h3');
+  title.className = 'drawer-section-title';
+  title.textContent = model;
+  const detail = document.createElement('p');
+  detail.textContent = message;
+  card.append(title, detail);
+  slot.replaceChildren(card);
+}
+
+async function loadDrawerPrediction(url, slot, isLstm, signal) {
+  const model = isLstm ? 'Weekly LSTM' : 'XGBoost';
+  renderPredictionNotice(slot, model, 'Loading prediction…');
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error('Prediction unavailable');
+    const data = await response.json();
+    if (signal.aborted) return null;
+    const tiers = isLstm ? ['At Risk', 'On Track'] : ['Low Risk', 'Moderate Risk', 'Elevated Risk', 'Critical Risk'];
+    if (!Number.isFinite(data.risk_probability) || !tiers.includes(data.risk_tier)) throw new Error('Invalid prediction');
+    slot.replaceChildren();
+    renderModelPrediction(data, isLstm, slot);
+    return data.risk_tier;
+  } catch {
+    if (!signal.aborted) renderPredictionNotice(slot, model, 'Prediction unavailable.');
+    return null;
+  }
 }
 
 async function openStudentModal({ id_student: studentId, code_module, code_presentation }, trigger) {
@@ -990,7 +1085,9 @@ async function openStudentModal({ id_student: studentId, code_module, code_prese
   });
   if (titleEl) titleEl.textContent = `Student #${studentId}`;
   if (metaTagsEl) metaTagsEl.innerHTML = '';
-  if (bodyEl) bodyEl.innerHTML = `<div class="loading-state">Loading detailed records for student #${studentId}...</div>`;
+  if (!bodyEl) return;
+  bodyEl.innerHTML = '<div class="loading-state">Loading enrolment details…</div>';
+  bodyEl.scrollTop = 0;
 
   try {
     const res = await fetch(`${API_BASE}/api/student/${enrolmentPath}`, { signal });
@@ -1000,49 +1097,22 @@ async function openStudentModal({ id_student: studentId, code_module, code_prese
     if (signal.aborted) return;
     renderStudentDetail(data);
 
-    try {
-      const predictionRes = await fetch(`${API_BASE}/api/model-predict/${enrolmentPath}`, { signal });
-      const predictionData = await predictionRes.json();
-      if (signal.aborted) return;
-
-      if (!predictionRes.ok) {
-        throw new Error(predictionData.detail || 'Model prediction unavailable');
-      }
-      renderModelPrediction(predictionData);
-    } catch (predictionError) {
-      if (signal.aborted) return;
-      console.error('Model prediction error:', predictionError);
-      renderModelPredictionError(
-        'The trained model prediction is currently unavailable.'
-      );
-    }
-    // Request the trained LSTM prediction separately.
-    try {
-      const lstmRes = await fetch(`${API_BASE}/api/lstm-predict/${enrolmentPath}`, { signal });
-      const lstmData = await lstmRes.json();
-      if (signal.aborted) return;
-
-      if (!lstmRes.ok) {
-        throw new Error(
-          lstmData.detail || 'LSTM prediction unavailable'
-        );
-      }
-
-      renderModelPrediction(lstmData, true);
-    } catch (lstmError) {
-      if (signal.aborted) return;
-      console.error('LSTM prediction error:', lstmError);
-    }
-  } catch (err) {
+    const interpretation = renderLearningSupport(bodyEl, data.risk_profile);
+    const predictionGrid = document.createElement('div');
+    predictionGrid.className = 'drawer-prediction-grid';
+    const xgbSlot = document.createElement('div');
+    const lstmSlot = document.createElement('div');
+    predictionGrid.append(xgbSlot, lstmSlot);
+    bodyEl.prepend(predictionGrid);
+    const [xgb, lstm] = await Promise.all([
+      loadDrawerPrediction(`${API_BASE}/api/model-predict/${enrolmentPath}`, xgbSlot, false, signal),
+      loadDrawerPrediction(`${API_BASE}/api/lstm-predict/${enrolmentPath}`, lstmSlot, true, signal),
+    ]);
+    if (!signal.aborted) interpretation.textContent = describeLearningSupport(xgb, lstm);
+  } catch {
     if (signal.aborted) return;
-    console.error('Error fetching student detail:', err);
-
-    if (bodyEl) {
-      bodyEl.innerHTML = `
-        <div style="color: var(--accent-rose); padding: 20px;">
-          Could not load the selected enrolment.
-        </div>`;
-    }
+    bodyEl.textContent = 'Could not load the selected enrolment.';
+    renderLearningSupport(bodyEl).textContent = 'Enrolment details are unavailable. You can still open Knowledge Tracing.';
   }
 }
 
@@ -1184,49 +1254,7 @@ function renderStudentDetail(data) {
       ` : ''}
     </div>
 
-    <!-- Socratic Coach Blueprint -->
-    <div class="glass-card" style="background: var(--blue-tint); border-color: var(--border-glass);">
-      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px;">
-        <span style="font-size: 18px;">AI</span>
-        <h3 class="card-title" style="font-size: 16px;">AI Socratic Coaching Blueprint</h3>
-      </div>
-
-      <div style="display: flex; flex-direction: column; gap: 12px;">
-        <div>
-          <span class="coach-field-label">Student Persona Archetype</span>
-          <div class="coach-field-value">${p.archetype}</div>
-        </div>
-
-        <div>
-          <span class="coach-field-label">Strategic Objective</span>
-          <div style="font-size: 13px; color: var(--text-primary);">${p.coaching_strategy}</div>
-        </div>
-
-        <div>
-          <span class="coach-field-label">Recommended Tutor Action</span>
-          <p style="font-size: 13px; color: var(--text-secondary);">${p.recommended_action}</p>
-        </div>
-
-        <div class="coach-prompt-box">
-          <span class="prompt-label">Suggested Socratic Outreach Message:</span>
-          <blockquote class="socratic-prompt" id="modal-socratic-msg">${p.socratic_coaching_prompt}</blockquote>
-          <button class="btn btn-outline btn-sm copy-btn" id="btn-copy-modal-prompt">Copy Message Copy Message</button>
-        </div>
-      </div>
-    </div>
   `;
-
-  // Attach copy handler inside modal
-  const copyModalBtn = document.getElementById('btn-copy-modal-prompt');
-  if (copyModalBtn) {
-    copyModalBtn.addEventListener('click', () => {
-      const msg = document.getElementById('modal-socratic-msg')?.textContent || '';
-      navigator.clipboard.writeText(msg).then(() => {
-        copyModalBtn.textContent = 'Copied!';
-        setTimeout(() => copyModalBtn.textContent = 'Copy Message Copy Message', 2000);
-      });
-    });
-  }
 }
 
 
@@ -1958,6 +1986,7 @@ function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
 
 function initKnowledgeTracing() {
   const startButton = document.getElementById('cn-start-btn');
+  const resumeButton = document.getElementById('cn-resume-btn');
   const moduleSelect = document.getElementById('cn-module-select');
   const moduleCount = document.getElementById('cn-module-count');
   const status = document.getElementById('cn-session-status');
@@ -1989,7 +2018,7 @@ function initKnowledgeTracing() {
   let sessionController;
   let masteryController;
   const availableModules = new Map();
-  const currentSession = () => sessionModule === Number(moduleSelect.value) ? sessionId : null;
+  const currentSession = () => sessionId;
   const practice = initCNPractice(currentSession);
   const planner = initStudyPlanner(
     currentSession,
@@ -2030,13 +2059,15 @@ function initKnowledgeTracing() {
     }
   }
 
-  moduleSelect.addEventListener('change', () => {
-    showModuleCount();
-    practice.reset();
-    planner.invalidate(sessionModule === Number(moduleSelect.value)
-      ? 'Generate a plan for the current diagnostic.'
-      : 'Start a diagnostic for the selected module to plan with its evidence.');
-    dismissTextbookStudyDraft(true);
+  moduleSelect.addEventListener('change', showModuleCount);
+  resumeButton.addEventListener('click', () => {
+    if (!sessionId) return;
+    const practicePanel = document.getElementById('cn-practice');
+    const planResult = document.getElementById('cn-plan-result');
+    if (!masteryContainer.hidden && !practicePanel.hidden) document.getElementById('cn-practice-title').focus();
+    else if (!masteryContainer.hidden && !planResult.hidden) document.getElementById('cn-study-plan-title').focus();
+    else if (!masteryContainer.hidden) masteryTitle.focus();
+    else progress.focus();
   });
   loadModules();
 
@@ -2208,22 +2239,12 @@ function initKnowledgeTracing() {
   viewProgress.addEventListener('click', () => loadMasteryReport());
 
   startButton.addEventListener('click', async () => {
-    sessionController?.abort();
-    sessionController = new AbortController();
-    const { signal } = sessionController;
+    if (startButton.disabled) return;
     const requestedModule = Number(moduleSelect.value);
-    sessionId = null;
-    sessionModule = null;
-    practice.reset();
-    planner.reset();
+    if (sessionId && !window.confirm(`Start a new Module ${requestedModule} diagnostic? Your current Module ${sessionModule} session, plan and practice progress will be replaced.`)) return;
     startButton.disabled = true;
     startButton.textContent = 'Starting...';
     status.textContent = 'Creating diagnostic session...';
-
-    questionContainer.hidden = true;
-    clearMasteryReport();
-    dismissTextbookStudyDraft(true);
-    feedback.textContent = '';
 
     try {
       const response = await fetch(
@@ -2231,7 +2252,6 @@ function initKnowledgeTracing() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal,
           body: JSON.stringify({
             module: requestedModule
           })
@@ -2239,22 +2259,26 @@ function initKnowledgeTracing() {
       );
 
       const data = await response.json();
-      if (signal.aborted) return;
-
       if (!response.ok) {
         throw new Error(data.detail || 'Could not start session.');
       }
 
-      sessionId = data.session_id;
-      sessionModule = requestedModule;
-      planner.reset(sessionModule === Number(moduleSelect.value) ? '' :
-        'Start a diagnostic for the selected module to plan with its evidence.');
-      questions = data.questions || [];
-      currentIndex = 0;
-
-      if (!questions.length) {
+      if (!data.session_id || !data.questions?.length) {
         throw new Error('No diagnostic questions are available.');
       }
+
+      sessionController?.abort();
+      sessionController = new AbortController();
+      sessionId = data.session_id;
+      sessionModule = requestedModule;
+      questions = data.questions;
+      currentIndex = 0;
+      practice.reset();
+      planner.reset();
+      clearMasteryReport();
+      dismissTextbookStudyDraft(true);
+      resumeButton.hidden = false;
+      resumeButton.textContent = `Resume Module ${sessionModule} session`;
 
       status.textContent =
         'Diagnostic session started. Initial mastery is an estimate, not a measured score.';
@@ -2262,10 +2286,10 @@ function initKnowledgeTracing() {
       questionContainer.hidden = false;
       renderQuestion();
     } catch (error) {
-      status.textContent = `Error: ${error.message}`;
+      status.textContent = `Error: ${error.message}${sessionId ? ' Your current session is still available.' : ''}`;
     } finally {
       startButton.disabled = false;
-      startButton.textContent = 'Start Diagnostic Session';
+      startButton.textContent = sessionId ? 'Start a new diagnostic' : 'Start diagnostic session';
     }
   });
 

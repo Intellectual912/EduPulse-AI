@@ -16,11 +16,15 @@ function loadDrawer(fetchResponse) {
   const elements = new Map();
   function makeElement() {
     return {
-      children: [], listeners: {}, classList: { add() {}, remove() {} }, style: {},
+      children: [], listeners: {}, attributes: {}, classList: { add() {}, remove() {}, toggle() {} }, style: {},
       append(...items) { this.children.push(...items); },
+      prepend(...items) { this.children.unshift(...items); },
       appendChild(item) { this.append(item); },
       replaceChildren(...items) { this.children = items; },
       addEventListener(name, listener) { this.listeners[name] = listener; },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      focus() { this.focused = true; },
+      set innerHTML(_) { this.children = []; },
       remove() {},
     };
   }
@@ -51,6 +55,7 @@ function loadDrawer(fetchResponse) {
       createElement: makeElement,
       getElementById: get,
       querySelector: get,
+      querySelectorAll: () => [],
     },
     AbortController,
     URLSearchParams,
@@ -67,6 +72,7 @@ function loadDrawer(fetchResponse) {
   return {
     renderRows: sandbox.renderStudentsTable,
     renderPrediction: sandbox.renderModelPrediction,
+    describeSupport: sandbox.describeLearningSupport,
     initFeatures: sandbox.initFeatures,
     tbody, requests, rendered, get,
   };
@@ -78,7 +84,7 @@ function successfulResponse({ url }) {
     json: async () => ({
       student: { code_module: url.searchParams.get('module') },
       risk_probability: 20,
-      risk_tier: 'Low Risk',
+      risk_tier: url.pathname.startsWith('/api/lstm-predict/') ? 'On Track' : 'Low Risk',
     }),
   };
 }
@@ -164,4 +170,69 @@ test('feature catalog uses manifest descriptions, counts and family search', asy
   get('search-features-input').listeners.input({ target: { value: 'course timing' } });
   assert.equal(list.children.length, 1);
   assert.equal(list.children[0].children[0].children[0].textContent, features[0]);
+});
+
+test('learning support distinguishes agreement, different levels of concern, and missing models', () => {
+  const { describeSupport } = loadDrawer(successfulResponse);
+  assert.match(describeSupport('Low Risk', 'On Track'), /routine check-ins/);
+  assert.match(describeSupport('Critical Risk', 'At Risk'), /Both models flag/);
+  assert.match(describeSupport('Elevated Risk', 'On Track'), /different levels of concern.*Keep the scores separate/);
+  assert.match(describeSupport('Low Risk', 'At Risk'), /different levels of concern/);
+  assert.match(describeSupport('Moderate Risk', 'On Track'), /monitoring.*On Track/);
+  assert.match(describeSupport('Low Risk', null), /Weekly LSTM is unavailable/);
+  assert.match(describeSupport(null, 'At Risk'), /XGBoost is unavailable/);
+  assert.match(describeSupport(null, null), /Both predictions are unavailable/);
+});
+
+test('low risk still offers learning support and navigation passes no enrolment data', async () => {
+  const { renderRows, tbody, get, requests } = loadDrawer(successfulResponse);
+  renderRows(cohort);
+  await tbody.querySelectorAll()[0].click();
+  const [, support] = get('modal-drawer-body').children;
+  assert.match(support.children[1].textContent, /routine check-ins/);
+  assert.match(support.children[2].textContent, /OULAD demonstration enrolment.*separate VTU learning session/);
+  get('cn-resume-btn').hidden = true;
+  support.children[3].listeners.click();
+  assert.equal(get('cn-learning-title').focused, true);
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every(request => request.signal.aborted));
+});
+
+test('one failed model leaves the valid card and navigation available', async () => {
+  const { renderRows, tbody, get } = loadDrawer(request => request.url.pathname.includes('lstm-predict')
+    ? { ok: false } : successfulResponse(request));
+  renderRows(cohort);
+  await tbody.querySelectorAll()[0].click();
+  const [grid, support] = get('modal-drawer-body').children;
+  assert.equal(grid.children[0].children[0].id, 'model-prediction-section');
+  assert.match(grid.children[1].children[0].children[1].textContent, /Prediction unavailable/);
+  assert.match(support.children[1].textContent, /Weekly LSTM is unavailable/);
+  get('cn-resume-btn').hidden = false;
+  support.children[3].listeners.click();
+  assert.equal(get('cn-resume-btn').focused, true);
+});
+
+test('late model responses cannot replace cards or interpretation for a newer enrolment', async () => {
+  const completions = [];
+  const { renderRows, tbody, get, requests } = loadDrawer(request => {
+    if (request.url.searchParams.get('module') === 'CCC' && !request.url.pathname.includes('/api/student/')) {
+      return new Promise(resolve => completions.push(() => resolve({ ok: true, json: async () => ({
+        risk_probability: 92, risk_tier: request.url.pathname.includes('lstm') ? 'At Risk' : 'Critical Risk',
+      }) })));
+    }
+    return successfulResponse(request);
+  });
+  renderRows(cohort);
+  const [first, , second] = tbody.querySelectorAll();
+  const old = first.click();
+  await new Promise(setImmediate);
+  assert.equal(completions.length, 2);
+  await second.click();
+  const body = get('modal-drawer-body');
+  const latest = body.children.slice();
+  completions.forEach(resolve => resolve());
+  await old;
+  assert.deepEqual(body.children, latest);
+  assert.match(latest[1].children[1].textContent, /routine check-ins/);
+  assert.ok(requests.filter(r => r.url.searchParams.get('module') === 'CCC').every(r => r.signal.aborted));
 });

@@ -128,6 +128,12 @@ Hints are labeled general reasoning prompts. The first asks the learner to ident
 
 Optional reasoning is bounded to 600 characters, rendered as plain text, and compared with the final academic explanation for reflection. The application records initial versus final selections and hint use. It does not score or semantically interpret written explanations. Guided state lives in the existing one-item practice slot, uses the same session lock, and expires when the item is revealed, replaced, or the server restarts. Guiding and revealing leave BKT data and study plans intact. Faculty verification, semantic answer review, live providers, durable learning history, and adaptive conversational tutoring remain open.
 
+### Risk-to-learning pathway
+
+The cohort drawer is the faculty-facing OULAD demonstration view. It fetches the enrolment and both model results using the student, module, and presentation key. XGBoost and Weekly LSTM retain their own risk scores and criteria. The support note describes differences and missing results and suggests general check-ins or a review of coursework, activity, and access barriers. It does not use demographics or the historical outcome to choose an intervention. The existing rule-based faculty note and copy-only outreach draft remain available in the same section.
+
+**Explore learning support** closes the drawer and opens the separate VTU Computer Networks learner workspace. The navigation carries no enrolment key, scores, demographics, or OULAD outcomes. It makes no API or provider request and can be used at every risk level. Existing learner state remains available through **Resume**. The module picker is for the next diagnostic, and replacing an existing session requires confirmation and a successful start response. Learner recommendations use the learner's diagnostic answers and prerequisite evidence. The learner can continue from the mastery report to a personalized study plan, grounded practice, or guided learning. These activities do not revise cohort scores or establish an intervention outcome.
+
 ## RAG and faculty feedback
 
 - `src/extract_rag_pdfs.py` uses PyMuPDF and Tesseract for native extraction and OCR. `src/chunk_rag_documents.py` slices text within each PDF page into 1,000-character chunks with 150 characters of overlap. `src/embed_rag_chunks.py` produces normalized `all-MiniLM-L6-v2` embeddings. The verified local index has **5,287 chunks** with **384-dimensional** embeddings.
