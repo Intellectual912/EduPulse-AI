@@ -26,6 +26,28 @@ logger = logging.getLogger(__name__)
 SOURCE_MARKER = re.compile(r"\[Source:\s*([^\]\r\n]*)\]", re.IGNORECASE)
 SOURCE_PAGE = re.compile(r"(.*),\s*PDF page:\s*(.*)", re.IGNORECASE)
 INSUFFICIENT_PREFIX = "Insufficient source evidence."
+COMPARISON_REQUEST = re.compile(r"\b(?:compar\w*|contrast|differ\w*|versus|vs|whereas|while)\b")
+# One-based section ranges in the indexed CN edition. Mentions in contents,
+# other protocols' chapters, or end-of-chapter questions do not get a slot.
+CN_COMPARISON_SOURCE = "Computer Networks Textbook.pdf"
+CN_COMPARISON_TERMS = tuple((label, re.compile(pattern), range(first, last + 1)) for label, pattern, first, last in (
+    ("circuit switching", r"\bcircuit switch(?:ing|ed)\b", 248, 252),
+    ("packet switching", r"\bpacket switch(?:ing|ed)\b", 252, 261),
+    ("datagram network", r"\bdatagram (?:networks?|approach|switching)\b", 555, 556),
+    ("virtual circuit", r"\bvirtual circuits?\b", 556, 562),
+    ("RIP", r"\brip\b", 652, 657),
+    ("OSPF", r"\bospf\b", 657, 662),
+    ("TCP", r"\btcp\b", 782, 830),
+    ("UDP", r"\budp\b", 775, 782),
+))
+
+
+def comparison_terms(question, subject):
+    normalized = " ".join(tokenize(question))
+    if subject != "Computer Networks" or not COMPARISON_REQUEST.search(normalized):
+        return ()
+    terms = tuple(term for term in CN_COMPARISON_TERMS if term[1].search(normalized))
+    return terms if len(terms) == 2 else ()
 
 # These exact UTF-8 bytes decoded as Latin-1 occur in saved answer samples.
 PUNCTUATION_REPAIRS = (
@@ -94,10 +116,10 @@ def validate_citations(answer, sources, *, expected=True):
     return {"status": status, "matched": matched, "unmatched": unmatched}
 
 
-def format_response(answer, sources, generation_mode, provider, *, no_sources=False):
+def format_response(answer, sources, generation_mode, provider, *, evidence_gap=False):
     answer = repair_answer_punctuation(answer.strip())
     generated = generation_mode != "retrieval_only"
-    insufficient = no_sources or (
+    insufficient = evidence_gap or (
         generated and answer.lstrip("#* \t").casefold().startswith(INSUFFICIENT_PREFIX.casefold())
     )
     return {
@@ -272,9 +294,48 @@ def retrieve_chunks(question, chunks, embeddings, model,
         and isinstance(chunks[i].get("text"), str) and chunks[i]["text"].strip()
     ]
 
+    query_tokens = set(tokenize(question))
+    if subject == "AIML Scheme and Syllabus" and "scheme" in query_tokens and "syllabus" not in query_tokens:
+        candidates = [i for i in candidates if chunks[i].get("source", "").casefold().endswith("scheme.pdf")]
     if not candidates:
         return []
 
+    ranked, semantic_scores, keyword_scores, reranked_scores = _hybrid_rank(
+        question, chunks, embeddings, model, candidates,
+    )
+    terms = comparison_terms(question, subject) if candidate_indices is None and top_k >= 2 else ()
+    if terms:
+        # Interleave two section results per side, then fill from the pooled ranking.
+        aspect = " ".join(tokenize(question))
+        side_rankings = []
+        for _, pattern, _ in terms:
+            aspect = pattern.sub("", aspect)
+        for label, _, pages in terms:
+            scoped = [i for i in candidates if chunks[i].get("source") == CN_COMPARISON_SOURCE
+                      and chunks[i].get("page") in pages]
+            if not scoped:
+                continue
+            side_ranking, _, _, _ = _hybrid_rank(f"{label}. {aspect}", chunks, embeddings, model, scoped)
+            existing = next((i for i in ranked[:top_k] if i in scoped), None)
+            side_rankings.append(list(dict.fromkeys(
+                side_ranking if existing is None else [existing, *side_ranking],
+            ))[:2])
+        if len(side_rankings) == 2:
+            selected = [index for pair in zip(*side_rankings) for index in pair]
+            ranked = list(dict.fromkeys(selected + ranked))
+
+    return [
+        {
+            "index": index,
+            "semantic_score": float(semantic_scores[index]),
+            "keyword_score": float(keyword_scores.get(index, 0.0)),
+            "fusion_score": float(reranked_scores[index]),
+        }
+        for index in ranked[:max(1, min(top_k, 8))]
+    ]
+
+
+def _hybrid_rank(question, chunks, embeddings, model, candidates):
     query_embedding = model.encode(
         question,
         normalize_embeddings=True
@@ -317,17 +378,7 @@ def retrieve_chunks(question, chunks, embeddings, model,
         reverse=True
     )
 
-    results = []
-
-    for index in ranked[:max(1, min(top_k, 8))]:
-        results.append({
-            "index": index,
-            "semantic_score": float(semantic_scores[index]),
-            "keyword_score": float(keyword_scores.get(index, 0.0)),
-            "fusion_score": float(fused_scores[index])
-        })
-
-    return results
+    return ranked, semantic_scores, keyword_scores, fused_scores
 
 
 def _groq_completion(messages, timeout, max_tokens):
@@ -429,7 +480,7 @@ def ask_question(question: str, subject: str = None, top_k: int = 5, *, provider
         return format_response(
             f"{INSUFFICIENT_PREFIX} No usable passages were available in the selected sources. "
             "Try another subject or refine the question.",
-            [], "retrieval_only", "Textbook Retrieval Only", no_sources=True,
+            [], "retrieval_only", "Textbook Retrieval Only", evidence_gap=True,
         )
 
     context_parts = []
@@ -456,6 +507,26 @@ def ask_question(question: str, subject: str = None, top_k: int = 5, *, provider
             "keyword_score": round(result["keyword_score"], 4),
             "fusion_score": round(result["fusion_score"], 6)
         })
+
+    retrieved_chunks = [chunks[result["index"]] for result in retrieved]
+    terms = comparison_terms(question, subject)
+    shared_pages = set(terms[0][2]).intersection(terms[1][2]) if terms else set()
+    missing = [
+        label for label, pattern, pages in terms
+        if not any(
+            (chunk.get("source") == CN_COMPARISON_SOURCE and chunk.get("page") in pages
+             and chunk.get("page") not in shared_pages)
+            or pattern.search(" ".join(tokenize(chunk["text"])))
+            for chunk in retrieved_chunks
+        )
+    ]
+    if missing:
+        return format_response(
+            f"{INSUFFICIENT_PREFIX} The retrieved passages did not identify "
+            f"{' and '.join(missing)} by its textbook terminology. "
+            "The references show the passages available for review.",
+            sources, "retrieval_only", "Textbook Retrieval Only", evidence_gap=True,
+        )
 
     context = "\n\n---\n\n".join(context_parts)
 
@@ -495,7 +566,10 @@ the same template.
   headings, and finish with a concise summary where useful.
 
 - Comparison questions:
-  Use a Markdown comparison table when sufficient evidence is available.
+  Use a Markdown comparison table only when the supplied passages substantively
+  support every compared item on the requested dimension. Otherwise explain the
+  supported part and identify the missing evidence. Topic mentions alone do not
+  establish either side.
   Choose clear comparison criteria and meaningful column headings.
   Follow the table with the most important differences if necessary.
 

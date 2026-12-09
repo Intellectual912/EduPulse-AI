@@ -234,6 +234,19 @@ test('retrieval-only status distinguishes no usable evidence from retrieved pass
   assert.equal(get('rag-references').hidden, true);
 });
 
+test('an incomplete comparison shows the evidence gap and keeps its available references', async () => {
+  const { get, submit } = setup({
+    load: () => respond({
+      ...fixture, generation_mode: 'retrieval_only', grounding_status: 'insufficient_sources',
+      citation_validation: { status: 'not_applicable', matched: [], unmatched: [] },
+    }),
+  });
+  await submit();
+
+  assert.match(get('rag-status').textContent, /do not cover the full question/);
+  assert.equal(get('rag-references').hidden, false);
+});
+
 test('reports invalid input and loading, copies a successful answer, and clears stale content on error', async () => {
   let resolveFirst;
   let first = true;

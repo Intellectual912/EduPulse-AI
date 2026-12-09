@@ -1,11 +1,20 @@
 # EduPulse AI project status
 
-- **Checkpoint** 9 December 2026
+- **Technical feature freeze** 10 December 2026
 - **Development branch** `dev/edupulse-stabilization`
 - **Baseline commit** `8784a62f401981f1ae71c1045e5cb7514f0e7758` on `master`
 - **Faculty demonstration target** 18 December 2026
 
-## Verified baseline
+## Final technical baseline
+
+- **Core prototype verified locally** The OULAD cohort dashboard and its two risk models link to an independent CN learner workspace with diagnostic assessment, BKT mastery and prerequisites, personalized study planning, and grounded and guided practice. Textbook AI provides source-scoped answers and reference metadata. Local browser and API tests used mocked provider transports.
+- **Risk-model evidence** The 2014J holdout ROC AUC and F1 are **0.7537 / 0.6136** for the serving XGBoost artifact at the 0.50 evaluation cutoff, and **0.6988 / 0.6150** for the Weekly LSTM at 0.50. The offline comparison artifacts and their thresholds are recorded separately. These are OULAD results with calibration, subgroup validity, and external VTU validation open. [Exact metrics and serving rules](PROJECT_CONTEXT.md#model-artifacts-and-saved-results)
+- **Diagnostic scope** The local private CN bank covers five modules with **115 questions, 34 concepts and 27 prerequisite links**. Faculty item review, mappings, source permissions and private bank provisioning remain pending.
+- **Final RAG evidence** The unchanged 16-query benchmark and separate 10-query extension improved complete top-five evidence coverage to **12/13** and **4/7** answerable cases, respectively. Retrieval and citation provenance establish neither answer accuracy nor live provider quality. [Evaluation report](../reports/rag_retrieval_evaluation.md#final-offline-comparison)
+- **Operating limits** The verified supervised profile binds to loopback and uses one worker. Individual enrolment and generation routes default off. The in-memory CN lifecycle defaults to 64 sessions and 30 minutes of idle time. Restart loses progress. These controls provide neither account authentication nor per-user authorization. Hosted Linux and Render acceptance, content and provider-transmission permissions, genuine provider testing, and faculty approval remain open. [Demonstration runbook](DEMO_PROFILE.md)
+- **Freeze scope** Keep demo preparation and acceptance on the verified feature set. Durable assessment persistence, TOC and IR diagnostics, textbook figure retrieval and math rendering remain deferred. The private faculty acceptance checklist is outside Git and all approvals are pending.
+
+## Historical verification
 
 - Windows Store Python 3.12.10 x64. All 17 runtime imports match their pins, pytest 9.0.3 imports, and `pip check` passed. Use narrowly scoped execution approval where the Windows sandbox blocks the interpreter.
 - The original `tests/` suite passed **48/48** in **10.75 seconds**. The audit's estimate of 49 included a parametrization decorator as a test function.
@@ -31,7 +40,8 @@
 - **Saved Socratic checkpoint** `5c58e3f0973410f64082356dfd0553c0ce4cde9b`, with message `Integrate structured Socratic guided learning`.
 - **Saved risk-to-learning checkpoint** `dc3f47cc9026395ad9bdfc57f21e574511504869`, with message `Connect academic risk analytics with the guided learning workflow`. The checkpoint contains the integration, frontend regressions and project documentation.
 - **Saved security checkpoint** `d915983d6346becce083394eb14e0bde1b181672`, with message `Harden application security and bound diagnostic session lifecycle`. [Security acceptance and release blockers](#release-audit)
-- **Latest work** Supervised demonstration configuration and separate faculty, learner, and recovery walkthroughs. [Demonstration runbook](DEMO_PROFILE.md)
+- **Saved demonstration checkpoint** `f104bbcdf0728dc2c1d9b752e8c92accaba1d7f5` on the synchronized development branch. [Demonstration runbook](DEMO_PROFILE.md)
+- **Final RAG checkpoint** Targeted comparison retrieval, scheme scoping, and evidence-gap handling. A passage on a shared section boundary must identify a compared side directly to count for that side. The before-and-after ranking outputs exactly matched the recorded runs for both sets. The final suite passed **223/223 pytest**, **42/42 Node**, syntax checking and **67/67 mocked-provider localhost checks**. [Evaluation report](../reports/rag_retrieval_evaluation.md#final-offline-comparison)
 
 ## Deployment resource inventory
 
@@ -113,6 +123,9 @@ These are the historically reported settings. The current hosted revision, setti
 - The full suite passed **117/117 pytest cases in 16.08 seconds**. All **12 Node regressions**, JavaScript syntax checking, and **39 localhost API requests** passed. Headless Chrome completed Module 1 at **1440 × 1000** and Module 3 at **390 × 844**. Both verified evidence-based guidance, focus at the beginning of the prepared question, mock responses only after explicit submission, clearing recommendations when changing sessions, and no horizontal overflow. Chrome and the local server were stopped.
 
 ## RAG grounding verification
+
+- The final offline run improved complete top-five coverage from **10/13 to 12/13** on the preserved original set and from **2/7 to 4/7** on the independently framed extension. Any judged top-five evidence improved from **12/13 to 13/13** and **3/7 to 5/7**, respectively. IPv4 fragmentation and DNS already reached the judged passages for the new phrasings. The stricter circuit-capacity comparison, TCP/UDP, shared-Ethernet collision question, and DNS syllabus lookup still have missing judged evidence. The six negative cases continue to retrieve same-subject candidates and require independent answerability review.
+- Local tests passed **222/222 pytest**, **42/42 Node**, syntax checking, and **66/66** loopback API checks with both provider transports mocked. Chrome at **1440 × 1000** and **390 × 844** verified the incomplete-comparison notice, retained references, unmatched citations, and the guided-learning workflow. The three reference risk prediction pairs matched. No provider quality or semantic validation claim follows from these tests.
 
 - The indexed inventory is **3,586 CN textbook chunks**, **1,489 TOC textbook chunks**, **107 IR excerpt chunks**, and **105 scheme and syllabus chunks**. TOC matches the BCS503 textbook edition and is suitable for a module-level diagnostic source audit. The local IR PDF contains the 1999 edition's introduction and front matter. A broader BAI515B bank requires approved advanced chapters aligned to the syllabus.
 - The [offline retrieval benchmark](../reports/rag_retrieval_evaluation.md) uses an existing cached MiniLM snapshot and 16 locally judged questions. Before and after, the ranks of all returned chunks were identical. At least one judged page was retrieved at top 1/3/5 for **5/13**, **10/13**, and **12/13** answerable cases. All evidence groups were hit at top five for **10/13**. All three gap cases returned candidates within their filters. No relevance cutoff was added.
@@ -277,7 +290,7 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Risk-to-diagnostic-to-coaching flow | Completed locally | The faculty demonstration drawer and independent learner workspace are linked. The local flow covers diagnostics, mastery, personalized planning, and practice or guided learning. Faculty, student, and release acceptance remain open. |
 | Student and faculty workflows | Completed locally | Separate localhost walkthroughs passed on desktop and mobile, including readiness and recovery states. Faculty and learner acceptance with an approved audience remains pending. |
 | Assessment persistence and session expiry | Partial | Idle expiry, capacity, lease safety and restart recovery were verified for the in-memory prototype. Durable persistence is deferred from the supervised prototype, subject to project-owner and faculty acceptance. |
-| RAG comparisons and evidence gaps | Partial | Expand the local benchmark beyond 16 queries and check complete comparative evidence and appropriate abstention. |
+| RAG comparisons and evidence gaps | Partial | The 16 original cases and 10-case extension now measure complete evidence-group coverage. A named-side gap is reported for supported CN comparisons. Review the unresolved retrieval misses and abstention and citation support on an approved live sample. |
 | Claim-level citation accuracy | Partial | Citation page metadata is checked. Review each material claim against its cited passage in a held-out answer set. |
 | Genuine provider fallback | Pending | Local mocks verify response handling. Use the documented eight-prompt live acceptance protocol after approval to transmit passages and use providers. Verify a real fallback and review sanitized evidence. |
 | Faculty verification of CN diagnostic content | Pending | Review item accuracy, difficulty, distractors, mappings, and prerequisites using the private 115-row review file. Obtain sign-off before labeling items verified. |

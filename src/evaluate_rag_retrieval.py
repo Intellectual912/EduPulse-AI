@@ -29,11 +29,11 @@ def evaluate_cases(cases, chunks, embeddings, model, retrieve):
         ]
         if any(item["subject"] != case["subject"] for item in ranked):
             raise ValueError(f"Subject leakage for {case['id']}")
-        groups = [{(item["source"], page) for page in item["pages"]} for item in case["evidence"]]
         group_ranks = [
             next((position for position, item in enumerate(ranked, 1)
-                  if (item["source"], item["page"]) in group), None)
-            for group in groups
+                  if item["source"] == group["source"] and item["page"] in group["pages"]
+                  and ("chunk_ids" not in group or item["chunk_id"] in group["chunk_ids"])), None)
+            for group in case["evidence"]
         ]
         report.append({"id": case["id"], "kind": case["kind"], "group_first_ranks": group_ranks, "results": ranked})
     return report
@@ -61,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", required=True, type=Path,
                         help="Existing local snapshot of all-MiniLM-L6-v2")
+    parser.add_argument("--benchmark", type=Path, default=BENCHMARK, help="Local judgment file")
     args = parser.parse_args()
     if not (args.model_dir / "modules.json").is_file():
         parser.error("--model-dir must point to an existing SentenceTransformer snapshot")
@@ -76,7 +77,7 @@ def main():
     embeddings = np.load(EMBEDDINGS_PATH, allow_pickle=False)
     if embeddings.ndim != 2 or embeddings.shape[0] != len(chunks):
         raise ValueError("RAG chunks and embeddings do not match.")
-    cases = json.loads(BENCHMARK.read_text(encoding="utf-8"))
+    cases = json.loads(args.benchmark.read_text(encoding="utf-8"))
     model = SentenceTransformer(str(args.model_dir.resolve()), local_files_only=True, device="cpu")
     rows = evaluate_cases(cases, chunks, embeddings, model, retrieve_chunks)
     print(json.dumps({"summary": summarize(rows), "queries": rows}, indent=2))

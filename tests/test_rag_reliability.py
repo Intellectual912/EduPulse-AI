@@ -225,3 +225,85 @@ def test_rag_503_does_not_misidentify_the_provider(monkeypatch):
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Textbook AI is temporarily unavailable. Please try again shortly."}
+
+
+def test_comparison_reserves_each_textbook_section_but_keeps_practice_scope():
+    chunks = [
+        {"source": rag_gemini.CN_COMPARISON_SOURCE, "page": page, "subject": "Computer Networks", "text": text}
+        for page, text in [
+            (56, "TCP and UDP setup comparison"),
+            (777, "The user datagram header fields"),
+            (778, "Each UDP exchange is connectionless."),
+            (790, "TCP establishes a connection before sending."),
+        ]
+    ]
+    model = SimpleNamespace(encode=lambda *args, **kwargs: np.array([1.0]))
+    embeddings = np.array([[1.0], [0.1], [0.3], [0.4]])
+    query = "Compare TCP and UDP connection setup."
+    balanced = rag_gemini.retrieve_chunks(query, chunks, embeddings, model, "Computer Networks", 2)
+    assert {chunks[row["index"]]["page"] for row in balanced} == {778, 790}
+    practice = rag_gemini.retrieve_chunks(query, chunks, embeddings, model, "Computer Networks", 2, candidate_indices=[0, 1])
+    assert {row["index"] for row in practice} == {0, 1}
+
+
+def test_explicit_scheme_request_excludes_syllabus_but_mixed_request_does_not():
+    chunks = [
+        {"source": "local syllabus.pdf", "subject": "AIML Scheme and Syllabus", "text": "Semester V scheme and syllabus"},
+        {"source": "local scheme.pdf", "subject": "AIML Scheme and Syllabus", "text": "Official course list"},
+        {"source": "other scheme.pdf", "subject": "Computer Networks", "text": "Official course list"},
+    ]
+    model = SimpleNamespace(encode=lambda *args, **kwargs: np.array([1.0]))
+    embeddings = np.array([[1.0], [0.1], [1.0]])
+    subject = "AIML Scheme and Syllabus"
+    hits = rag_gemini.retrieve_chunks("Which subjects does the scheme list?", chunks, embeddings, model, subject)
+    assert [row["index"] for row in hits] == [1]
+    hits = rag_gemini.retrieve_chunks("Compare the scheme and syllabus", chunks, embeddings, model, subject)
+    assert {row["index"] for row in hits} == {0, 1}
+
+
+def test_one_sided_comparison_keeps_references_and_skips_generation(providers):
+    calls = providers("Unsupported full comparison.", None)
+    result = rag_gemini.ask_question("Compare TCP and UDP connection setup.", "Computer Networks")
+    assert not calls
+    assert result["grounding_status"] == "insufficient_sources"
+    assert "UDP" in result["answer"]
+    assert result["sources"][0]["page"] == 42
+    assert result["citation_validation"]["status"] == "not_applicable"
+
+
+def test_shared_section_boundary_does_not_supply_both_comparison_sides(monkeypatch, providers):
+    # Page 252 spans the end of one section and the start of the other.
+    chunks = [{"source": rag_gemini.CN_COMPARISON_SOURCE, "page": 252, "subject": "Computer Networks",
+               "text": "Packet switching can share a link among multiple senders."}]
+    monkeypatch.setattr(rag_gemini, "load_resources", lambda: (chunks, None, None, None))
+    calls = providers("Unsupported full comparison.", None)
+
+    result = rag_gemini.ask_question("Compare circuit switching and packet switching.", "Computer Networks")
+
+    assert not calls
+    assert result["grounding_status"] == "insufficient_sources"
+    assert "circuit switching" in result["answer"]
+    assert result["sources"][0]["page"] == 252
+
+
+def test_genuine_citation_does_not_establish_a_false_claim(providers):
+    providers("TCP has no congestion window. [Source: Networking Notes.pdf, PDF page: 42]", None)
+    result = ask()
+    assert result["citation_validation"]["status"] == "matched"
+    assert result["grounding_status"] == "unverified"
+
+
+def test_syllabus_scope_is_not_substantive_evidence(monkeypatch, providers):
+    chunks = [{"source": "Course syllabus.pdf", "page": 5, "subject": "AIML Scheme and Syllabus",
+               "text": "Module topics include IP packet fragmentation."}]
+    monkeypatch.setattr(rag_gemini, "load_resources", lambda: (chunks, None, None, None))
+
+    def check_prompt(prompt):
+        assert "formulas require substantive passages." in prompt
+        assert "Course syllabus.pdf" in prompt
+
+    providers("Insufficient source evidence. The course list has no worked calculation.", None,
+              check_prompt=check_prompt)
+    result = rag_gemini.ask_question("Calculate the offsets of these IP fragments.", "AIML Scheme and Syllabus")
+    assert result["grounding_status"] == "insufficient_sources"
+    assert result["sources"][0]["page"] == 5

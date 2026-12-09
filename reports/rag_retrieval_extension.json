@@ -1,0 +1,66 @@
+[
+  {
+    "id": "ext-capacity", "subject": "Computer Networks", "kind": "comparison",
+    "question": "Why can a quiet connection still occupy bandwidth with circuit switching, while packet switching can share that capacity with other senders?",
+    "evidence": [
+      {"source": "Computer Networks Textbook.pdf", "pages": [249, 250], "why": "The circuit setup and transfer discussion explains reserved capacity."},
+      {"source": "Computer Networks Textbook.pdf", "pages": [252], "why": "The packet-switching section explains allocation as packets arrive."}
+    ]
+  },
+  {
+    "id": "ext-datagram-vc", "subject": "Computer Networks", "kind": "comparison",
+    "question": "When forwarding traffic, how do datagram networks and virtual-circuit networks differ in the information a router uses to pick the next link?",
+    "evidence": [
+      {"source": "Computer Networks Textbook.pdf", "pages": [555, 556], "why": "The datagram approach describes forwarding by destination address."},
+      {"source": "Computer Networks Textbook.pdf", "pages": [557, 558], "why": "The connection-oriented forwarding example uses an incoming label to select the output."}
+    ]
+  },
+  {
+    "id": "ext-ipv4-fragments", "subject": "Computer Networks", "kind": "direct",
+    "question": "For a fragmented IPv4 datagram, what units does the fragment offset use, and how can the destination tell that a fragment is the last one?",
+    "evidence": [
+      {"source": "Computer Networks Textbook.pdf", "pages": [608], "chunk_ids": ["chunk_001723"], "why": "The chunk covers offset units and the More Fragments flag's last-fragment meaning."}
+    ]
+  },
+  {
+    "id": "ext-dns-resolution", "subject": "Computer Networks", "kind": "comparison",
+    "question": "In recursive DNS resolution versus iterative DNS resolution, who follows the referral to the next name server?",
+    "evidence": [
+      {"source": "Computer Networks Textbook.pdf", "pages": [956], "chunk_ids": ["chunk_002727", "chunk_002728"], "why": "The recursive walkthrough describes servers forwarding requests and returning the answer along the chain."},
+      {"source": "Computer Networks Textbook.pdf", "pages": [956], "chunk_ids": ["chunk_002728", "chunk_002729"], "why": "The iterative discussion describes a referral back to the requesting resolver."}
+    ]
+  },
+  {
+    "id": "ext-collision", "subject": "Computer Networks", "kind": "paraphrase",
+    "question": "Why must a sender on shared Ethernet with collision detection still be transmitting when a signal can travel to the far end and back?",
+    "evidence": [{"source": "Computer Networks Textbook.pdf", "pages": [374, 375], "why": "The minimum-frame-size explanation connects transmission time to the round-trip propagation delay."}]
+  },
+  {
+    "id": "ext-scheme-list", "subject": "AIML Scheme and Syllabus", "kind": "syllabus",
+    "question": "Which Semester V AIML subjects are listed in the official scheme, with their course codes?",
+    "evidence": [{"source": "5th sem aiml scheme.pdf", "pages": [1], "why": "The Semester V scheme table lists the codes and titles."}]
+  },
+  {
+    "id": "ext-syllabus-dns", "subject": "AIML Scheme and Syllabus", "kind": "syllabus",
+    "question": "Which BCS502 module includes DNS, and which textbook sections does the syllabus assign to that module?",
+    "evidence": [{"source": "5th sem aiml syllabus.pdf", "pages": [5], "why": "The module and assigned textbook sections are listed on the same syllabus page."}]
+  },
+  {
+    "id": "ext-syllabus-only", "subject": "AIML Scheme and Syllabus", "kind": "insufficient",
+    "question": "Work through an IPv4 fragmentation calculation for a 4000-byte datagram, showing each resulting fragment's offset.",
+    "evidence": [],
+    "judgment": "The selected material is a scheme and syllabus. The worked example is in the CN textbook around pages 608–610, outside the selected subject."
+  },
+  {
+    "id": "ext-toc-dns", "subject": "Theory of Computation", "kind": "out_of_scope",
+    "question": "When a name server has no DNS answer, what is the difference between returning a referral and forwarding the request itself?",
+    "evidence": [],
+    "judgment": "The requested distinction is in the CN textbook on page 956. The selected automata textbook has no DNS entry in the index."
+  },
+  {
+    "id": "ext-ir-bm25", "subject": "Information Retrieval", "kind": "insufficient",
+    "question": "What happens to document-length normalization in Okapi BM25 if the parameter b is set to zero?",
+    "evidence": [],
+    "judgment": "The indexed introductory IR excerpt mentions Okapi but supplies no BM25 length-normalization formula."
+  }
+]

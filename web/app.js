@@ -1525,7 +1525,9 @@ function initTextbookAI() {
           break;
         case 'retrieval_only':
           updateStatus('retrieval_only', data.grounding_status === 'insufficient_sources'
-            ? 'No usable passages were available in the selected sources.'
+            ? (references.hidden
+              ? 'No usable passages were available in the selected sources.'
+              : 'The retrieved passages do not cover the full question.')
             : 'Answer generation is unavailable. Showing retrieved passages.');
           break;
         default:
