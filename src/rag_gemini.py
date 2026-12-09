@@ -1,4 +1,5 @@
 
+import asyncio
 import os
 import json
 import logging
@@ -9,9 +10,10 @@ from pathlib import Path
 from functools import lru_cache
 from collections import Counter
 
+import httpx
 import numpy as np
 from dotenv import load_dotenv
-from groq import Groq
+from groq import AsyncGroq, Groq
 from sentence_transformers import SentenceTransformer
 
 
@@ -261,13 +263,13 @@ def load_resources():
 
 
 def retrieve_chunks(question, chunks, embeddings, model,
-                    subject=None, top_k=5):
+                    subject=None, top_k=5, *, candidate_indices=None):
     """Retrieve passages using semantic search and BM25."""
 
     candidates = [
-        i for i, chunk in enumerate(chunks)
-        if (subject is None or chunk.get("subject") == subject)
-        and isinstance(chunk.get("text"), str) and chunk["text"].strip()
+        i for i in (range(len(chunks)) if candidate_indices is None else candidate_indices)
+        if (subject is None or chunks[i].get("subject") == subject)
+        and isinstance(chunks[i].get("text"), str) and chunks[i]["text"].strip()
     ]
 
     if not candidates:
@@ -326,6 +328,84 @@ def retrieve_chunks(question, chunks, embeddings, model,
         })
 
     return results
+
+
+def _groq_completion(messages, timeout, max_tokens):
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("Groq is not configured.")
+    request = {"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "messages": messages}
+    if max_tokens is not None:
+        request["max_completion_tokens"] = max_tokens
+    if timeout is None:
+        client = Groq(api_key=api_key)
+        response = client.chat.completions.create(**request)
+    else:
+        response = asyncio.run(_bounded_groq(api_key, request, timeout))
+    return response.choices[0].message.content
+
+
+async def _bounded_groq(api_key, request, timeout):
+    async with asyncio.timeout(timeout), AsyncGroq(api_key=api_key, timeout=timeout, max_retries=0) as client:
+        return await client.chat.completions.create(**request)
+
+
+def _openrouter_completion(messages, timeout, max_tokens):
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("OpenRouter is not configured.")
+    request_data = json.dumps({
+        "model": os.getenv("OPENROUTER_MODEL", "openrouter/free"),
+        "messages": messages,
+        "max_tokens": max_tokens if max_tokens is not None else 2000,
+    }).encode("utf-8")
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    if timeout is None:
+        request = urllib.request.Request(url, data=request_data, headers=headers, method="POST")
+        with urllib.request.urlopen(request, timeout=60) as response:
+            raw = response.read()
+    else:
+        raw = asyncio.run(_bounded_openrouter(url, headers, request_data, timeout))
+    result = json.loads(raw.decode("utf-8"))
+    return result["choices"][0]["message"].get("content")
+
+
+async def _bounded_openrouter(url, headers, request_data, timeout):
+    body = bytearray()
+    async with asyncio.timeout(timeout), httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("POST", url, headers=headers, content=request_data) as response:
+            response.raise_for_status()
+            async for chunk in response.aiter_bytes(chunk_size=8192):
+                if len(body) + len(chunk) > 65536:
+                    raise ValueError("Structured completion envelope is too large.")
+                body.extend(chunk)
+    return body
+
+
+def generate_with_providers(messages, *, validate=require_answer_text, timeout=None, max_tokens=None):
+    """Use the shared provider order and allow callers to validate each response before accepting it."""
+    invalid_response = False
+    for mode, provider, generate in (
+        ("primary", "Groq", _groq_completion),
+        ("backup", "OpenRouter (Backup)", _openrouter_completion),
+    ):
+        try:
+            content = generate(messages, timeout, max_tokens)
+        except (IndexError, KeyError, TypeError, ValueError, AttributeError):
+            invalid_response = True
+            logger.warning("%s returned an invalid completion envelope", provider)
+            continue
+        except Exception as exc:
+            logger.warning("%s generation unavailable (%s)", provider, type(exc).__name__)
+            continue
+        try:
+            return validate(content), mode, provider, invalid_response
+        except ValueError:
+            invalid_response = True
+            logger.warning("%s returned an invalid completion", provider)
+
+    return None, "retrieval_only", "Textbook Retrieval Only", invalid_response
 
 
 def ask_question(question: str, subject: str = None, top_k: int = 5):
@@ -480,66 +560,10 @@ Write the answer directly. Do not describe these instructions.
         },
         {"role": "user", "content": prompt},
     ]
-    answer = None
-    provider = "Groq"
-    generation_mode = "primary"
-
-    # Primary provider: Groq
-    try:
-        groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
-
-        if not groq_api_key:
-            raise RuntimeError("GROQ_API_KEY is missing from .env")
-
-        groq_client = Groq(api_key=groq_api_key)
-
-        groq_response = groq_client.chat.completions.create(
-            model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-            messages=messages,
-        )
-        answer = require_answer_text(groq_response.choices[0].message.content)
-
-    except Exception as exc:
-        logger.warning("Groq generation unavailable (%s)", type(exc).__name__)
-
-    # Secondary provider: OpenRouter
-    if answer is None:
-        try:
-            openrouter_api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
-
-            if not openrouter_api_key:
-                raise RuntimeError("OPENROUTER_API_KEY is missing from .env")
-
-            request_data = json.dumps({
-                "model": os.getenv("OPENROUTER_MODEL", "openrouter/free"),
-                "messages": messages,
-                "max_tokens": 2000
-            }).encode("utf-8")
-
-            request = urllib.request.Request(
-                "https://openrouter.ai/api/v1/chat/completions",
-                data=request_data,
-                headers={
-                    "Authorization": f"Bearer {openrouter_api_key}",
-                    "Content-Type": "application/json"
-                },
-                method="POST"
-            )
-
-            with urllib.request.urlopen(request, timeout=60) as response:
-                result = json.loads(response.read().decode("utf-8"))
-
-            answer = require_answer_text(result["choices"][0]["message"].get("content"))
-            provider = "OpenRouter (Backup)"
-            generation_mode = "backup"
-
-        except Exception as exc:
-            logger.warning("OpenRouter generation unavailable (%s)", type(exc).__name__)
+    answer, generation_mode, provider, _ = generate_with_providers(messages)
 
     # Last resort: return retrieved textbook passages.
     if answer is None:
-        generation_mode = "retrieval_only"
-        provider = "Textbook Retrieval Only"
         answer = (
             "AI answer generation is temporarily unavailable. "
             "The retrieved textbook passages are below.\n\n"

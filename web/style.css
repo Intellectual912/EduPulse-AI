@@ -1673,9 +1673,44 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .cn-plan-deferred ul { margin-top: 6px; padding-left: 22px; }
 .cn-plan-deferred li + li { margin-top: 5px; }
 
+.cn-practice {
+  margin: 0 0 24px;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  background: #fff;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.cn-practice-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px 16px; }
+.cn-practice-header p { margin-top: 4px; font-weight: 650; }
+.cn-practice-notice, .cn-practice-status, .cn-practice-feedback p, .cn-practice-feedback ul {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.cn-practice-notice { margin: 10px 0 12px; }
+.cn-practice-status:not(:empty) { margin-top: 10px; }
+.cn-practice-status[data-state="error"] { color: #9f1239; }
+.cn-practice-question, .cn-practice-feedback { margin-top: 14px; }
+.cn-practice-question h5, .cn-practice-feedback h5 { font-size: 16px; line-height: 1.45; }
+.cn-practice-question fieldset { min-width: 0; margin: 10px 0; border: 0; padding: 0; }
+.cn-practice-question legend { font-size: 13px; color: var(--text-secondary); }
+.cn-practice-question .cn-option { background: var(--bg-surface); margin: 7px 0 !important; }
+.cn-practice-question .cn-option span { font-size: 14px; }
+.cn-practice-question .cn-option:focus-within { border-color: var(--brand-cyan); }
+.cn-practice-feedback { border-top: 1px solid var(--border-glass); padding-top: 12px; }
+.cn-practice-feedback p { margin: 6px 0; }
+.cn-practice-feedback ul { padding-left: 20px; }
+.cn-practice-launch { margin-inline-end: 8px; }
+#cn-coaching-list li > button:not(.cn-practice-launch) { margin-inline-end: 8px; }
+.cn-practice-feedback:not([hidden]) + .primary-btn { margin-top: 12px; }
+
 @media (max-width: 500px) {
   .cn-plan-field { flex: 1 1 135px; }
   .cn-plan-form .primary-btn { flex: 1 1 100%; }
+  .cn-practice-header .btn { width: 100%; }
 }
 
 #panel-knowledge-tracing .section-note {

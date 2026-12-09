@@ -1,5 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -378,3 +379,132 @@ def test_plan_rejects_expired_session_and_missing_date(client):
     session_id = start_session(client, {})["session_id"]
     assert study_plan(client, session_id, {}).status_code == 422
     assert study_plan(client, session_id, ["2026-12-09"]).status_code == 422
+
+
+@pytest.fixture
+def practice_generator(monkeypatch):
+    from src import cn_practice
+
+    calls = []
+    result = {
+        "status": "ready", "question": "Which option is the best match?",
+        "options": {"A": "First", "B": "Second", "C": "Third", "D": "Fourth"},
+        "correct_option": "B", "explanation": "Explanation withheld until grading.",
+        "learning_objective": "Recall the introductory topic.",
+        "sources": [{"source": "Sample.pdf", "page": 43, "passage_id": "sample-1"}],
+        "verification_status": "ai_generated_not_faculty_verified",
+    }
+
+    def generate(concept):
+        calls.append(concept["concept_id"])
+        return result.copy()
+
+    monkeypatch.setattr(cn_practice, "generate_practice", generate)
+    return calls, result
+
+
+def practice(client, session_id, **changes):
+    return client.post(f"{CN_API}/sessions/{session_id}/practice", json={
+        "concept_id": "intro", "module": 1, **changes,
+    })
+
+
+def check_practice(client, session_id, item_id, option="B"):
+    return client.post(f"{CN_API}/sessions/{session_id}/practice/{item_id}/answer", json={"selected_option": option})
+
+
+@pytest.mark.parametrize(("option", "correct"), [("B", True), ("A", False)])
+def test_practice_withholds_answers_and_never_mutates_diagnostic_progress(client, practice_generator, option, correct):
+    session_id = start_session(client, {"module": 1})["session_id"]
+    assert submit(client, session_id, "intro-a").status_code == 200
+    before_report = report(client, session_id)
+    before_plan = study_plan(client, session_id).json()
+    calls, expected = practice_generator
+    assert calls == []
+
+    question = practice(client, session_id).json()
+    assert set(question) == {"status", "question", "options", "verification_status", "item_id", "session_id",
+                             "concept_id", "concept_name", "module"}
+    assert question["status"] == "ready" and question["concept_name"] == "Intro"
+    item_id = question["item_id"]
+    assert check_practice(client, session_id, item_id, "E").status_code == 422
+    answer = check_practice(client, session_id, item_id, option)
+    assert answer.status_code == 200
+    feedback = answer.json()
+    assert feedback["correct"] is correct and feedback["correct_option"] == "B"
+    assert feedback["explanation"] == expected["explanation"] and feedback["sources"] == expected["sources"]
+    assert check_practice(client, session_id, item_id).status_code == 409
+    assert report(client, session_id) == before_report
+    assert study_plan(client, session_id).json() == before_plan
+    assert calls == ["intro"]
+
+
+def test_practice_rejects_invalid_scope_and_clients_cannot_supply_provider_content(client, practice_generator):
+    calls, _ = practice_generator
+    session_id = start_session(client, {"module": 2})["session_id"]
+    assert practice(client, "expired").status_code == 404
+    assert practice(client, session_id).status_code == 404
+    assert practice(client, session_id, concept_id="unknown", module=2).status_code == 404
+    assert practice(client, session_id, concept_id="advanced", module=1).status_code == 404
+    assert practice(client, session_id, concept_id="../../other", module=2).status_code == 422
+    assert practice(client, session_id, module=True).status_code == 422
+    assert practice(client, session_id, concept_id="advanced", module=2, prompt="custom").status_code == 422
+    assert calls == []
+    assert practice(client, session_id, concept_id="advanced", module=2).status_code == 200
+    assert calls == ["advanced"]
+
+
+def test_practice_replaces_one_item_per_session_and_rejects_stale_or_cross_session_answers(client, practice_generator):
+    assert practice_generator[0] == []
+    session_a = start_session(client, {})["session_id"]
+    session_b = start_session(client, {})["session_id"]
+    first = practice(client, session_a).json()["item_id"]
+    second = practice(client, session_a).json()["item_id"]
+    other = practice(client, session_b).json()["item_id"]
+    assert first != second != other
+    for item_id in (first, other):
+        assert check_practice(client, session_a, item_id).status_code == 409
+    assert check_practice(client, session_b, second).status_code == 409
+    assert check_practice(client, session_a, "bad-id").status_code == 422
+    assert check_practice(client, "expired", second).status_code == 404
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        statuses = sorted(executor.map(lambda _: check_practice(client, session_a, second).status_code, range(2)))
+    assert statuses == [200, 409]
+    assert check_practice(client, session_b, other).status_code == 200
+
+
+def test_concurrent_practice_generation_is_rejected_without_blocking_mastery(client, monkeypatch, practice_generator):
+    from src import cn_practice
+
+    session_id = start_session(client, {"module": 1})["session_id"]
+    active = practice(client, session_id).json()["item_id"]
+    started = Event()
+    release = Event()
+
+    def generate(_):
+        started.set()
+        assert release.wait(timeout=5)
+        return {"status": "generation_unavailable"}
+
+    monkeypatch.setattr(cn_practice, "generate_practice", generate)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(practice, client, session_id)
+        try:
+            assert started.wait(timeout=5)
+            assert practice(client, session_id).status_code == 409
+            busy = check_practice(client, session_id, active)
+            assert busy.status_code == 409 and busy.json()["detail"]["code"] == "practice_busy"
+            assert report(client, session_id)["evidence_revision"] == 0
+        finally:
+            release.set()
+        assert first.result().json()["status"] == "generation_unavailable"
+    assert check_practice(client, session_id, active).status_code == 200
+
+
+@pytest.mark.parametrize("status", ["insufficient_evidence", "generation_unavailable", "invalid_response"])
+def test_practice_failure_states_never_expose_raw_provider_output(client, monkeypatch, status):
+    from src import cn_practice
+
+    session_id = start_session(client, {})["session_id"]
+    monkeypatch.setattr(cn_practice, "generate_practice", lambda _: {"status": status})
+    assert practice(client, session_id).json() == {"session_id": session_id, "status": status}

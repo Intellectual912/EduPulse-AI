@@ -1513,7 +1513,225 @@ function initTextbookAI() {
 // ==========================================================================
 // Tab 8: Computer Networks Knowledge Tracing
 // ==========================================================================
-function initStudyPlanner(getSessionId, focusAssessment) {
+function practiceLaunchButton(activity, openPractice) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-outline cn-practice-launch';
+  button.textContent = 'Practice this concept';
+  button.setAttribute('aria-label', `Practice ${activity.concept_name}`);
+  button.addEventListener('click', () => openPractice(activity));
+  return button;
+}
+
+function initCNPractice(getSessionId) {
+  const panel = document.getElementById('cn-practice');
+  const title = document.getElementById('cn-practice-title');
+  const topic = document.getElementById('cn-practice-topic');
+  const back = document.getElementById('cn-practice-return');
+  const generate = document.getElementById('cn-practice-generate');
+  const status = document.getElementById('cn-practice-status');
+  const form = document.getElementById('cn-practice-question');
+  const prompt = document.getElementById('cn-practice-prompt');
+  const options = document.getElementById('cn-practice-options');
+  const check = document.getElementById('cn-practice-check');
+  const feedback = document.getElementById('cn-practice-feedback');
+  const verdict = document.getElementById('cn-practice-verdict');
+  const explanation = document.getElementById('cn-practice-explanation');
+  const objective = document.getElementById('cn-practice-objective');
+  const sources = document.getElementById('cn-practice-sources');
+  const outcomes = {
+    insufficient_evidence: 'The textbook passages did not provide enough evidence for a question on this concept.',
+    generation_unavailable: 'Question generation is temporarily unavailable. You can try again or return to your plan.',
+    invalid_response: 'The generated question could not be checked against the source and format requirements. Try another request.',
+  };
+
+  let context;
+  let controller;
+  let itemId;
+  let selected;
+
+  function setStatus(message, state = '') {
+    status.textContent = message;
+    status.dataset.state = state;
+  }
+
+  function clearItem() {
+    itemId = null;
+    selected = null;
+    check.disabled = true;
+    form.hidden = true;
+    feedback.hidden = true;
+    prompt.textContent = '';
+    options.replaceChildren();
+    sources.replaceChildren();
+    verdict.textContent = '';
+    explanation.textContent = '';
+    objective.textContent = '';
+  }
+
+  function reset() {
+    controller?.abort();
+    controller = null;
+    context = null;
+    clearItem();
+    panel.hidden = true;
+    generate.disabled = false;
+    generate.hidden = false;
+    generate.textContent = 'Generate question';
+    setStatus('');
+  }
+
+  function post(suffix, body, signal) {
+    return fetch(`${API_BASE}/api/cn-knowledge-tracing/sessions/${encodeURIComponent(context.session)}/practice${suffix}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify(body),
+    });
+  }
+
+  back.addEventListener('click', () => {
+    reset();
+    document.getElementById('cn-study-plan-title').focus();
+  });
+
+  generate.addEventListener('click', async () => {
+    if (!context || controller || context.session !== getSessionId()) return;
+    controller = new AbortController();
+    const { signal } = controller;
+    generate.disabled = true;
+    clearItem();
+    setStatus('Finding textbook evidence and generating one question…', 'loading');
+    try {
+      const response = await post('', { concept_id: context.concept_id, module: context.module }, signal);
+      if (signal.aborted) return;
+      if (response.status === 409) {
+        setStatus('A practice request is already in progress. Please wait and try again.', 'error');
+        return;
+      }
+      if (response.status === 404) {
+        setStatus('This concept or diagnostic session is unavailable. Return to your study plan.', 'error');
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (data.session_id !== context.session || context.session !== getSessionId()) return;
+      if (data.status !== 'ready') {
+        setStatus(outcomes[data.status] || outcomes.invalid_response,
+          data.status === 'insufficient_evidence' ? 'empty' : 'error');
+        return;
+      }
+      if (data.concept_id !== context.concept_id || data.module !== context.module ||
+          typeof data.item_id !== 'string' || !data.item_id ||
+          typeof data.question !== 'string' || !data.question.trim() || !data.options ||
+          Object.keys(data.options).length !== 4 ||
+          !['A', 'B', 'C', 'D'].every(key => typeof data.options[key] === 'string' && data.options[key].trim())) {
+        setStatus(outcomes.invalid_response, 'error');
+        return;
+      }
+
+      itemId = data.item_id;
+      prompt.textContent = data.question;
+      for (const [key, value] of Object.entries(data.options)) {
+        const label = document.createElement('label');
+        label.className = 'cn-option';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'cn-practice-answer';
+        radio.value = key;
+        radio.addEventListener('change', () => { selected = key; check.disabled = false; });
+        const text = document.createElement('span');
+        text.textContent = `${key}. ${value}`;
+        label.append(radio, text);
+        options.appendChild(label);
+      }
+      form.hidden = false;
+      generate.hidden = true;
+      setStatus('');
+      prompt.focus();
+    } catch {
+      if (!signal.aborted) setStatus(outcomes.generation_unavailable, 'error');
+    } finally {
+      if (!signal.aborted) {
+        controller = null;
+        generate.disabled = itemId !== null;
+        if (!itemId) generate.textContent = 'Try another question';
+      }
+    }
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!context || !itemId || !selected || controller || context.session !== getSessionId()) return;
+    controller = new AbortController();
+    const { signal } = controller;
+    check.disabled = true;
+    const radios = options.querySelectorAll('input');
+    radios.forEach(radio => { radio.disabled = true; });
+    setStatus('Checking your answer…', 'loading');
+    try {
+      const response = await post(`/${encodeURIComponent(itemId)}/answer`, { selected_option: selected }, signal);
+      if (signal.aborted) return;
+      if (response.status === 409) {
+        const error = await response.json();
+        if (signal.aborted) return;
+        if (error.detail?.code === 'practice_busy') {
+          setStatus('Another practice request is in progress. Wait and check your answer again.', 'error');
+          return;
+        }
+      }
+      if ([404, 409].includes(response.status)) {
+        clearItem();
+        setStatus('This question is no longer active. Generate another question to continue.', 'error');
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (signal.aborted || context.session !== getSessionId()) return;
+      if (data.item_id !== itemId) throw new Error();
+      verdict.textContent = `${data.correct ? 'Correct' : 'Incorrect'} · Answer ${data.correct_option}`;
+      explanation.textContent = data.explanation;
+      objective.textContent = `Learning objective: ${data.learning_objective}`;
+      for (const source of data.sources) {
+        const entry = document.createElement('li');
+        entry.textContent = `${source.source} · PDF page ${source.page} · ${source.passage_id}`;
+        sources.appendChild(entry);
+      }
+      itemId = null;
+      feedback.hidden = false;
+      setStatus('');
+      verdict.focus();
+    } catch {
+      if (!signal.aborted) setStatus('Your answer could not be checked. Try again.', 'error');
+    } finally {
+      if (!signal.aborted) {
+        controller = null;
+        if (itemId !== null) {
+          check.disabled = false;
+          radios.forEach(radio => { radio.disabled = false; });
+        } else {
+          generate.textContent = 'Try another question';
+          generate.disabled = false;
+          generate.hidden = false;
+        }
+      }
+    }
+  });
+
+  reset();
+  return {
+    open(activity) {
+      const session = getSessionId();
+      if (!session) return;
+      reset();
+      context = { session, concept_id: activity.concept_id, module: activity.module };
+      topic.textContent = `${activity.concept_name} · Module ${activity.module}`;
+      panel.hidden = false;
+      title.focus();
+    },
+    reset,
+  };
+}
+
+function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
   const form = document.getElementById('cn-plan-form');
   const date = document.getElementById('cn-plan-date');
   const duration = document.getElementById('cn-plan-minutes');
@@ -1581,6 +1799,7 @@ function initStudyPlanner(getSessionId, focusAssessment) {
         button.textContent = activity.kind === 'reinforcement' ? 'Practice with Textbook AI' : 'Study with Textbook AI';
         button.setAttribute('aria-label', `${button.textContent}: ${activity.concept_name}`);
         button.addEventListener('click', () => openTextbookStudyPrompt(activity.prompt));
+        if (activity.in_session_scope) item.appendChild(practiceLaunchButton(activity, openPractice));
       } else {
         const action = document.createElement('p');
         action.textContent = activity.action;
@@ -1697,9 +1916,12 @@ function initKnowledgeTracing() {
   let sessionController;
   let masteryController;
   const availableModules = new Map();
+  const currentSession = () => sessionModule === Number(moduleSelect.value) ? sessionId : null;
+  const practice = initCNPractice(currentSession);
   const planner = initStudyPlanner(
-    () => sessionModule === Number(moduleSelect.value) ? sessionId : null,
+    currentSession,
     inScope => (inScope ? progress : moduleSelect).focus(),
+    practice.open,
   );
 
   function showModuleCount() {
@@ -1737,6 +1959,7 @@ function initKnowledgeTracing() {
 
   moduleSelect.addEventListener('change', () => {
     showModuleCount();
+    practice.reset();
     planner.invalidate(sessionModule === Number(moduleSelect.value)
       ? 'Generate a plan for the current diagnostic.'
       : 'Start a diagnostic for the selected module to plan with its evidence.');
@@ -1814,6 +2037,7 @@ function initKnowledgeTracing() {
         button.setAttribute('aria-label', `Study ${step.concept_name} with Textbook AI`);
         button.addEventListener('click', () => openTextbookStudyPrompt(step.prompt));
         item.appendChild(button);
+        item.appendChild(practiceLaunchButton(step, practice.open));
       }
       coachingList.appendChild(item);
     }
@@ -1916,6 +2140,7 @@ function initKnowledgeTracing() {
     const requestedModule = Number(moduleSelect.value);
     sessionId = null;
     sessionModule = null;
+    practice.reset();
     planner.reset();
     startButton.disabled = true;
     startButton.textContent = 'Starting...';

@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 from src.cn_knowledge_tracing import ConceptMasteryTracker
 
@@ -16,6 +17,18 @@ MINIMUM_ATTEMPTS = 2
 MASTERY_THRESHOLD = 0.70
 MAX_COACHING_STEPS = 5
 STUDY_ACTIVITY_MINUTES = {"study": 15, "assessment": 10, "reinforcement": 10}
+
+
+class PracticeConceptNotFound(LookupError):
+    pass
+
+
+class PracticeConflict(ValueError):
+    pass
+
+
+class PracticeBusy(PracticeConflict):
+    pass
 
 
 class CNDiagnosticService:
@@ -62,6 +75,8 @@ class CNDiagnosticService:
         self._attempted_questions = set()
         self._tracker = ConceptMasteryTracker()
         self._lock = Lock()
+        self._practice_lock = Lock()
+        self._practice_item = None
 
     def get_questions(self, module=None):
         """Return questions without revealing their correct answers."""
@@ -361,6 +376,47 @@ class CNDiagnosticService:
             "activities": activities,
             "deferred": deferred,
         }
+
+    def create_practice(self, concept_id, module):
+        concept = self.concepts.get(concept_id)
+        if concept_id not in self._concept_scope or concept["module"] != module:
+            raise PracticeConceptNotFound("This concept is not in the diagnostic session's scope.")
+
+        if not self._practice_lock.acquire(blocking=False):
+            raise PracticeBusy("A practice request is already in progress.")
+        try:
+            from src.cn_practice import generate_practice
+
+            result = generate_practice(concept)
+            if result["status"] != "ready":
+                return result
+
+            public = {key: result[key] for key in ("status", "question", "options", "verification_status")}
+            public.update(item_id=uuid4(), concept_id=concept_id, concept_name=concept["concept_name"], module=module)
+            self._practice_item = (public["item_id"], result)
+            return public
+        finally:
+            self._practice_lock.release()
+
+    def check_practice_answer(self, item_id, selected_option):
+        if not self._practice_lock.acquire(blocking=False):
+            raise PracticeBusy("A practice request is already in progress.")
+        try:
+            if self._practice_item is None or self._practice_item[0] != item_id:
+                raise PracticeConflict("This practice question was already checked or is no longer active.")
+            _, item = self._practice_item
+            self._practice_item = None
+            return {
+                "item_id": item_id,
+                "correct": selected_option == item["correct_option"],
+                "correct_option": item["correct_option"],
+                "explanation": item["explanation"],
+                "learning_objective": item["learning_objective"],
+                "sources": item["sources"],
+                "verification_status": item["verification_status"],
+            }
+        finally:
+            self._practice_lock.release()
 
     def _coaching_step(self, concept, kind, dependent=None):
         concept_id = concept["concept_id"]

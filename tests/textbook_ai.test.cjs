@@ -277,7 +277,7 @@ const coachingReport = {
   mastery_report: [],
   prerequisite_report: [],
   coaching_recommendations: [{
-    kind: 'study', concept_name: 'TCP Congestion Control', module: 4,
+    kind: 'study', concept_id: 'target', concept_name: 'TCP Congestion Control', module: 4,
     reason: 'Two attempts below the threshold.', prompt: practicePrompt,
   }, {
     kind: 'assessment', concept_name: 'TCP/IP Protocol Suite', module: 1,
@@ -285,7 +285,7 @@ const coachingReport = {
   }],
 };
 
-function setupCoaching(loadReport, { loadPlan, submitAnswer } = {}) {
+function setupCoaching(loadReport, { loadPlan, submitAnswer, loadPractice } = {}) {
   let sessions = 0;
   return setup({
     diagnostic: true,
@@ -302,6 +302,7 @@ function setupCoaching(loadReport, { loadPlan, submitAnswer } = {}) {
       }
       if (pathname.endsWith('/mastery')) return loadReport?.() ?? respond(coachingReport);
       if (pathname.endsWith('/study-plan')) return loadPlan(pathname, JSON.parse(options.body));
+      if (pathname.includes('/practice')) return loadPractice(pathname, JSON.parse(options.body));
       if (pathname.endsWith('/answer')) return submitAnswer();
       if (pathname === '/api/rag/ask') return respond(fixture);
       assert.fail('Unexpected request ' + pathname);
@@ -314,7 +315,8 @@ function plannerResult(pathname, inputs, overrides = {}) {
     ...inputs, session_id: pathname.split('/').at(-2), evidence_revision: 0,
     allocated_minutes: 10, remaining_minutes: inputs.available_minutes - 10,
     activities: [{
-      kind: 'reinforcement', concept_name: 'TCP Congestion Control', module: 4,
+      kind: 'reinforcement', concept_id: 'target', concept_name: 'TCP Congestion Control', module: 4,
+      in_session_scope: true,
       minutes: 10, reason: 'Evidence supports a self-check.', prompt: practicePrompt,
     }],
     deferred: [], ...overrides,
@@ -496,4 +498,136 @@ test('a new diagnostic clears recommendations and ignores a late report from the
   assert.equal(get('rag-study-draft').hidden, true);
   assert.equal(requests.findLast(request => request.url.endsWith('/mastery')).options.signal.aborted, true);
   assert.equal(requests.some(request => request.url.endsWith('/api/rag/ask')), false);
+});
+
+const generatedQuestion = {
+  session_id: 'session-1', item_id: 'example-item', status: 'ready', concept_id: 'target', module: 4,
+  question: 'Does <img src=x onerror=alert(1)> run as HTML?',
+  options: { A: '<em>First</em>', B: 'Second', C: 'Third', D: 'Fourth' },
+};
+const practiceFeedback = {
+  item_id: 'example-item', correct: false, correct_option: 'B', explanation: '<script>verbatim</script>',
+  learning_objective: 'Distinguish the two cases.',
+  sources: [{ source: '<img> Textbook.pdf', page: 42, passage_id: 'chunk_001' }],
+};
+
+test('practice opens from the plan, generates only on demand, grades using the item ID, and renders plain text', async () => {
+  const context = setupCoaching(null, {
+    loadPlan: (pathname, inputs) => respond(plannerResult(pathname, inputs)),
+    loadPractice: pathname => respond(pathname.endsWith('/answer') ? practiceFeedback : generatedQuestion),
+  });
+  const { get, requests } = context;
+  const generatePlan = await openPlanner(context);
+  await generatePlan();
+  get('cn-plan-activities').children[0].children.find(item => item.textContent === 'Practice this concept').listeners.click();
+  assert.equal(get('cn-practice').hidden, false);
+  assert.equal(get('cn-practice-title').focused, true);
+  assert.ok(!requests.some(request => /\/practice|\/api\/rag\/ask/.test(request.url)));
+  await get('cn-practice-generate').listeners.click();
+  assert.deepEqual(JSON.parse(requests.at(-1).options.body), { concept_id: 'target', module: 4 });
+  assert.equal(get('cn-practice-feedback').hidden, true);
+  assert.equal(get('cn-practice-check').disabled, true);
+  assert.equal(get('cn-practice-prompt').textContent, generatedQuestion.question);
+  const firstOption = get('cn-practice-options').children[0];
+  assert.equal(firstOption.children[1].textContent, 'A. <em>First</em>');
+  firstOption.children[0].listeners.change();
+  await get('cn-practice-question').listeners.submit({ preventDefault() {} });
+  assert.match(requests.at(-1).url, /practice\/example-item\/answer$/);
+  assert.deepEqual(JSON.parse(requests.at(-1).options.body), { selected_option: 'A' });
+  assert.equal(get('cn-practice-verdict').textContent, 'Incorrect · Answer B');
+  assert.equal(get('cn-practice-explanation').textContent, '<script>verbatim</script>');
+  assert.match(get('cn-practice-sources').children[0].textContent, /^<img> Textbook\.pdf · PDF page 42/);
+  assert.equal(get('cn-practice-generate').textContent, 'Try another question');
+  get('cn-practice-return').listeners.click();
+  assert.equal(get('cn-practice').hidden, true);
+  assert.equal(get('cn-plan-result').hidden, false);
+  assert.equal(get('cn-study-plan-title').focused, true);
+  assert.equal(get('rag-question').value, question);
+});
+
+for (const [outcome, message, state] of [
+  ['insufficient_evidence', /did not provide enough evidence/, 'empty'],
+  ['generation_unavailable', /temporarily unavailable/, 'error'],
+  ['invalid_response', /could not be checked/, 'error'],
+]) {
+  test(`practice displays ${outcome} and supports explicit retry`, async () => {
+    let count = 0;
+    const context = setupCoaching(null, { loadPractice: () => respond(++count === 1
+      ? { session_id: 'session-1', status: outcome } : generatedQuestion) });
+    await openPlanner(context);
+    const { get } = context;
+    get('cn-coaching-list').children[0].children[3].listeners.click();
+    await get('cn-practice-generate').listeners.click();
+    assert.match(get('cn-practice-status').textContent, message);
+    assert.equal(get('cn-practice-status').dataset.state, state);
+    assert.equal(get('cn-practice-question').hidden, true);
+    await get('cn-practice-generate').listeners.click();
+    assert.equal(count, 2);
+    assert.equal(get('cn-practice-question').hidden, false);
+  });
+}
+
+for (const change of ['return to plan', 'module change', 'new session']) {
+  test(`practice does not display a late generation response after ${change}`, async () => {
+    let finish;
+    const context = setupCoaching(null, { loadPractice: () => new Promise(resolve => { finish = resolve; }) });
+    await openPlanner(context);
+    const { get, requests } = context;
+    get('cn-coaching-list').children[0].children[3].listeners.click();
+    const pending = get('cn-practice-generate').listeners.click();
+    const request = requests.at(-1);
+    await get('cn-practice-generate').listeners.click();
+    assert.equal(requests.at(-1), request);
+    if (change === 'return to plan') get('cn-practice-return').listeners.click();
+    else if (change === 'module change') {
+      get('cn-module-select').value = '2';
+      get('cn-module-select').listeners.change();
+    } else await get('cn-start-btn').listeners.click();
+    finish(respond(generatedQuestion));
+    await pending;
+    assert.equal(request.options.signal.aborted, true);
+    assert.equal(get('cn-practice').hidden, true);
+    assert.equal(get('cn-practice-question').hidden, true);
+  });
+}
+
+test('a temporarily busy practice session preserves the selected answer for an explicit retry', async () => {
+  let grading = 0;
+  const context = setupCoaching(null, { loadPractice: pathname => {
+    if (!pathname.endsWith('/answer')) return respond(generatedQuestion);
+    if (++grading === 1) return { ok: false, status: 409, json: async () => ({ detail: { code: 'practice_busy' } }) };
+    return respond(practiceFeedback);
+  } });
+  await openPlanner(context);
+  const { get, requests } = context;
+  get('cn-coaching-list').children[0].children[3].listeners.click();
+  await get('cn-practice-generate').listeners.click();
+  get('cn-practice-options').children[0].children[0].listeners.change();
+  const check = () => get('cn-practice-question').listeners.submit({ preventDefault() {} });
+  await check();
+  assert.match(get('cn-practice-status').textContent, /wait and check your answer again/i);
+  assert.equal(get('cn-practice-question').hidden, false);
+  assert.equal(get('cn-practice-check').disabled, false);
+  await check();
+  assert.deepEqual(requests.filter(r => r.url.endsWith('/answer')).map(r => JSON.parse(r.options.body)),
+    [{ selected_option: 'A' }, { selected_option: 'A' }]);
+  assert.equal(get('cn-practice-feedback').hidden, false);
+});
+
+test('a late grade does not reappear after returning to the plan', async () => {
+  let finish;
+  const context = setupCoaching(null, { loadPractice: pathname => pathname.endsWith('/answer')
+    ? new Promise(resolve => { finish = resolve; }) : respond(generatedQuestion) });
+  await openPlanner(context);
+  const { get, requests } = context;
+  get('cn-coaching-list').children[0].children[3].listeners.click();
+  await get('cn-practice-generate').listeners.click();
+  get('cn-practice-options').children[0].children[0].listeners.change();
+  const pending = get('cn-practice-question').listeners.submit({ preventDefault() {} });
+  get('cn-practice-return').listeners.click();
+  finish(respond(practiceFeedback));
+  await pending;
+  assert.equal(requests.at(-1).options.signal.aborted, true);
+  assert.equal(get('cn-practice-feedback').hidden, true);
+  assert.equal(get('cn-practice-verdict').textContent, '');
 });

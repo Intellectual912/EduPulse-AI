@@ -763,7 +763,7 @@
             <h3 class="card-title" id="cn-mastery-title" tabindex="-1">Concept Mastery Report</h3>
           </div>
           <section class="cn-study-plan" aria-labelledby="cn-study-plan-title">
-            <h4 class="card-title" id="cn-study-plan-title">Personalized Study Plan</h4>
+            <h4 class="card-title" id="cn-study-plan-title" tabindex="-1">Personalized Study Plan</h4>
             <p class="cn-plan-intro">Choose a date and study time. This rule-based plan uses answers and prerequisite evidence from this diagnostic session.</p>
             <form id="cn-plan-form" class="cn-plan-form">
               <div class="cn-plan-field">
@@ -790,6 +790,33 @@
                 <ul id="cn-plan-deferred-list"></ul>
               </details>
             </div>
+          </section>
+          <section class="cn-practice" id="cn-practice" aria-labelledby="cn-practice-title" hidden>
+            <div class="cn-practice-header">
+              <div>
+                <h4 class="card-title" id="cn-practice-title" tabindex="-1">Concept practice</h4>
+                <p id="cn-practice-topic"></p>
+              </div>
+              <button class="btn btn-outline" id="cn-practice-return" type="button">Return to study plan</button>
+            </div>
+            <p class="cn-practice-notice">AI-generated practice, pending faculty verification. Your answers here do not change diagnostic mastery.</p>
+            <p class="cn-practice-status" id="cn-practice-status" role="status"></p>
+            <form class="cn-practice-question" id="cn-practice-question" hidden>
+              <h5 id="cn-practice-prompt" tabindex="-1"></h5>
+              <fieldset>
+                <legend>Choose one answer</legend>
+                <div id="cn-practice-options"></div>
+              </fieldset>
+              <button class="primary-btn" id="cn-practice-check" type="submit" disabled>Check answer</button>
+            </form>
+            <div class="cn-practice-feedback" id="cn-practice-feedback" hidden>
+              <h5 id="cn-practice-verdict" tabindex="-1"></h5>
+              <p id="cn-practice-explanation"></p>
+              <p id="cn-practice-objective"></p>
+              <p class="cn-practice-source-note">Retrieved evidence references · support for the explanation still needs review.</p>
+              <ul id="cn-practice-sources"></ul>
+            </div>
+            <button class="primary-btn" id="cn-practice-generate" type="button">Generate question</button>
           </section>
           <section class="cn-coaching" id="cn-coaching" aria-labelledby="cn-coaching-title" hidden>
             <h4 class="card-title" id="cn-coaching-title">Suggested next steps</h4>

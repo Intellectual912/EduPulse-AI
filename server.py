@@ -1,13 +1,14 @@
 import os
 import uuid
 import json
+import logging
 import joblib
 import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
 from datetime import date
-from typing import Annotated, Optional, Dict, Any, List
+from typing import Annotated, Optional, Dict, Any, List, Literal
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -190,6 +191,17 @@ class CNStudyPlanInput(BaseModel):
         if value not in (15, 30, 45, 60):
             raise ValueError("Available minutes must be 15, 30, 45, or 60.")
         return value
+
+
+class CNPracticeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    concept_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
+    module: StrictInt = Field(gt=0)
+
+
+class CNPracticeAnswerInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    selected_option: Literal["A", "B", "C", "D"]
 
 @app.get("/api/health")
 def health():
@@ -1018,6 +1030,36 @@ def create_cn_study_plan(session_id: str, payload: CNStudyPlanInput):
         "session_id": session_id,
         **service.get_study_plan(payload.study_date, payload.available_minutes),
     }
+
+@app.post("/api/cn-knowledge-tracing/sessions/{session_id}/practice")
+def create_cn_practice(session_id: str, payload: CNPracticeInput):
+    service = CN_SESSIONS.get(session_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
+    try:
+        item = service.create_practice(payload.concept_id, payload.module)
+    except cn_diagnostic_service.PracticeConceptNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except cn_diagnostic_service.PracticeConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception as exc:
+        logging.getLogger(__name__).warning("CN practice unavailable (%s)", type(exc).__name__)
+        item = {"status": "generation_unavailable"}
+    return {"session_id": session_id, **item}
+
+
+@app.post("/api/cn-knowledge-tracing/sessions/{session_id}/practice/{item_id}/answer")
+def check_cn_practice_answer(session_id: str, item_id: uuid.UUID, payload: CNPracticeAnswerInput):
+    service = CN_SESSIONS.get(session_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
+    try:
+        return service.check_practice_answer(item_id, payload.selected_option)
+    except cn_diagnostic_service.PracticeBusy:
+        raise HTTPException(status_code=409, detail={"code": "practice_busy"}) from None
+    except cn_diagnostic_service.PracticeConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
 
 @app.post("/api/rag/ask")
 def rag_ask(payload: RAGQuestionInput):

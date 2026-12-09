@@ -26,7 +26,8 @@
 - **Saved RAG grounding checkpoint** `2a7bc62efe4fdc7d25c14eff70e0a787f59741fb` on `dev/edupulse-stabilization`, with message `Evaluate RAG retrieval and strengthen citation grounding`. It includes the benchmark and source metadata checks.
 - **Saved ML reporting checkpoint** `3e50be3483afecdffa3d62bbf9dfff1a0db77231` on `dev/edupulse-stabilization`, with message `Align model evaluation reporting and feature metadata`. It includes the verified model labels, feature metadata, simulator explanations, and regression evidence.
 - **Saved GitHub checkpoint** `e1efe1d11e7ad791b87421244ca12f8713c4c9f0` on `dev/edupulse-stabilization`, with message `Record remaining faculty requirements and release roadmap`. Local and remote development refs matched at the start of the planner task.
-- **Current task** The Personalized Study Plan is implemented and verified locally. Changes remain uncommitted for review.
+- **Saved study planner checkpoint** `ce358d73ebe45a82b8aab3b9db5fe90a0708a6ce`, with message `Implement evidence-based personalized micro-learning schedules`. It is local on `dev/edupulse-stabilization`.
+- **Current task** Independent local acceptance and stabilization of textbook-grounded concept practice. Practice changes remain uncommitted for review.
 
 ## Deployment resource inventory
 
@@ -130,7 +131,58 @@ These are the historically reported settings. The current hosted revision, setti
 - Live Module 1 examples included a 15-minute assessment-first plan with 10 minutes for Data Communication, a 30-minute plan with 15 minutes of targeted Data Communication study after two incorrect answers (17.21% estimated mastery), and a 30-minute plan with two 10-minute assessment activities plus a 10-minute Data Communication self-check after two correct answers (89.03%). These are session estimates for demo diagnostics.
 - **158/158 pytest cases in 17.01 seconds**, **25/25 Node regressions**, JavaScript syntax checking, and **26 focused localhost API checks** passed. The API checks covered all budgets, bank scope, repeatability, session isolation, invalid requests, unchanged mastery, and unchanged scores for the `6516 / AAA / 2014J` model replay.
 - Headless Chrome at **1440 × 1000** and **390 × 844** exercised real assessment-first, low-estimate and reinforcement sessions, keyboard generation, evidence and duration changes, cross-module guidance, request-error recovery, and editable Textbook AI handoff. The **1920 × 1080** check covered assessment-first planning and duration changes. Normal planner text measured **9.55:1** against its surface. No page-level horizontal overflow or automatic Textbook AI requests were observed.
-- Planning does not save progress or transfer assessment evidence across sessions. Generated plans expire with the diagnostic session. Date and duration remain available while changing sessions on the same page. Interactive Socratic hints, grounded practice-question generation, and persistent personalized guidance remain open.
+- Planning does not save progress or transfer assessment evidence across sessions. Generated plans expire with the diagnostic session. Date and duration remain available while changing sessions on the same page. Interactive Socratic hints and persistent personalized guidance remain open.
+
+## Textbook-grounded practice verification
+
+- The Knowledge Tracing plan and coaching report can open a focused practice panel. Generation waits for an explicit learner request. One question is retained per session, and grading reveals the answer, explanation, objective, and validated passage identity once. Practice leaves the plan, Textbook AI drafts, and BKT evidence intact. Browser tests distinguish insufficient evidence, malformed output, and unavailable providers. [Practice architecture and constraints](PROJECT_CONTEXT.md#textbook-grounded-concept-practice).
+- This focused evaluation used the existing MiniLM cache and the local textbook PDF. The three reviewed original mock items were checked against these one-based PDF pages and passed the structured provenance check through localhost. Their passages ranked within the top five after topic and scope filtering.
+
+| Case | Source evidence and expected outcome |
+|---|---|
+| Data Communication | `Computer Networks Textbook.pdf`, page 43, `chunk_000184`, rank 1. The cable in an exchange is the transmission medium. |
+| OSI Reference Model | Same PDF, page 83, `chunk_000307`, rank 1. OSI provides a layered design framework. The mock primary timeout recovered with a valid backup item. |
+| HDLC and PPP | Same PDF, page 344, `chunk_000985`, rank 2. Normal response and asynchronous balanced are the two common HDLC modes in the passage. |
+| Evidence gaps | An empty index or unmatched topic skips providers. A mocked provider abstention from retrieved content also returns insufficient evidence and contains no question. |
+| Validation and availability | Unknown passages or pages, non-matching quotations, and malformed items are rejected. Exhausting both providers yields a distinct unavailable or invalid-response outcome. |
+
+- The local checks establish application behavior and evidence provenance for representative examples. They do not establish live provider quality, faculty acceptance, or full-bank coverage. No external LLM was called. Optional prerequisite practice could use some otherwise unallocated study time in a future iteration. The scheduler's allocation rules are unchanged.
+- The final run passed **189/189 pytest cases in 19.80 seconds**, **32/32 Node regressions**, JavaScript syntax checking, and **28/28 localhost API checks**. Headless Chrome completed the diagnostic-to-plan-to-practice flow at **1440 × 1000**, **390 × 844**, and **1920 × 1080**, replaying correct and incorrect answers, regeneration, validation and provider failures, evidence gaps, and return navigation. Keyboard focus was visible, normal notice text measured **10.35:1**, and the page did not overflow horizontally. Chrome and the localhost server exited after verification.
+
+### Independent practice acceptance
+
+| Severity | Reproduced finding and disposition |
+|---|---|
+| Critical | None observed in the reviewed local scenarios. |
+| High | Explicit answer keys, choice checkmarks, and named instruction markers could pass otherwise valid output. Practice now rejects these forms and selected deceptive formatting. A false key paired with a real quotation can still pass provenance checks. Independent semantic review is a release requirement. |
+| Medium | Socket inactivity limits could allow a trickling response to hold a session beyond its stated timeout. Practice now uses asynchronous per-provider deadlines. A failed replacement previously discarded the active question. It now preserves the question, and the UI distinguishes busy from stale answers. |
+| Medium | Exact catalog wording missed four textbook concepts and retrieved weak IPv4 prefix evidence. Verified textbook terminology and scoped page ranges recovered evidence. An FTP abbreviation also prevented validation of a relevant source span and is now recognized. |
+| Low | The browser now rejects malformed ready responses before showing a question, and regression tests exercise both busy-answer retry and delayed grades after navigation. |
+| Deferred enhancement | Faculty review, approved live provider evaluation, session expiry policy, and interactive Socratic coaching remain open. |
+
+#### Retrieval-only coverage
+
+The real-index audit used the cached MiniLM model and inspected the supplied top five passages for each concept. **Relevant** means specific material for representative catalog scope. **Partial** means useful evidence for some subtopics, or ambiguous support for a comparison. **Insufficient** means no usable candidate. These are passage-level judgments and do not establish question correctness. Before correction, the four zero-candidate concepts were introductory packet switching, data-link framing, data-link control services, and medium access control.
+
+| CN module | Relevant evidence | Partial or ambiguous evidence |
+|---|---|---|
+| 1 | Data Communication, Computer Networks and Network Types, Protocol Layering, TCP/IP Protocol Suite, OSI Reference Model, Transmission Media, Packet Switching Fundamentals | None |
+| 2 | Error Detection and Block Coding, Cyclic Codes and CRC, Checksum, Data-Link Framing, Flow and Error Control, Data-Link Control Services | HDLC and PPP (HDLC material is stronger), Medium Access Control (contention stronger than controlled access) |
+| 3 | Packet Switching and Forwarding, Network Layer: Addressing and Routing, IPv4 Addressing and Prefix Matching, Routing Algorithms, Multicast Routing and MOSPF | IPv4 and IPv6 Datagrams (IPv6 dominates), Unicast Routing Protocols (incomplete evidence across RIP, OSPF, and BGP) |
+| 4 | Transport Layer: Reliable End-to-End Delivery, UDP Service and Datagram Format, TCP Connection Lifecycle, TCP Reliability and Flow Control, TCP Congestion Control | None |
+| 5 | Client-Server Programming, Web and HTTP, File Transfer Protocol, Electronic Mail, TELNET and Remote Terminals | Domain Name System (resolution details incomplete), Secure Shell (overview does not cover all authentication and channel details) |
+
+The final coverage judgment is **28 relevant, 6 partial, 0 insufficient**. The focused review covered **14 academic scenarios**. Twelve original mock items passed direct one-based PDF and validator checks. Two subtopics remained evidence gaps. Two additional false-key controls used genuine OSI and framing citations. They still passed provenance validation with the unverified status, and reviewer judgment rejected their keys. The [live acceptance protocol](PROJECT_CONTEXT.md#textbook-grounded-concept-practice) requires separate authorization and source permission.
+
+| Module | Direct PDF review and answer reasoning |
+|---|---|
+| 1 | Page 43 distinguishes the transmission medium from the sender and receiver. Page 83 supports OSI as a reference framework. Page 253 supports treating packets independently in a datagram network. |
+| 2 | Page 334 supports escaping a delimiter-like payload byte, page 338 supports independent frames in connectionless service, page 344 supports HDLC's NRM and ABM modes, and page 365 supports the absence of an assigned controller in random access. |
+| 3 | Page 589 supports choosing the longest matching mask. The IPv6-centered retrieved set did not support the requested detailed IPv4 fragmentation item. |
+| 4 | Page 776 supports UDP's unreliability and connectionless operation. Page 844 supports the three phases of a TCP connection. |
+| 5 | Page 916 supports default HTTP/1.1 persistence and page 929 supports FTP data versus control connections. Retrieved DNS passages did not support a complete item on recursive versus iterative message flow. |
+
+The final run passed **199/199 pytest** in **18.11 s**, **34/34 Node regressions** in **97 ms**, `node --check web/app.js`, and **49/49 localhost API checks** in **4.15 s**, all with exit code **0**. Pytest ran with `python -B -m pytest -p no:cacheprovider tests -q --basetemp <private temp>`. The Node run used `node --test` on both `tests/*.test.cjs` files. The local Node harness launched the mocked application and headless Chrome at **1440 × 1000**, **1920 × 1080**, and **390 × 844**. It verified long-text wrapping, keyboard selection, focus restoration, stale-response suppression, loading and failure states, and no page-level horizontal overflow. The API checks covered all five modules, preserved study plans and recommendations, ordinary Textbook AI fallback and unmatched-citation warnings, and three unchanged XGBoost/LSTM reference pairs. No live provider requests were made.
 
 ## Remaining work checklist
 
@@ -142,7 +194,7 @@ Use this section as the release checklist for the [recovered faculty requirement
 |---|---|---|
 | Sequential early-warning risk classification | Completed locally | Weekly LSTM and tabular XGBoost serve separate day-28 scores. Saved held-out metrics reproduced and all three enrolment examples verified. Use the documented OULAD and calibration limitations in the report and demonstration. |
 | Concept Knowledge Tracing and prerequisite gaps | Partial | Sessions, mastery and prerequisites work across all five local CN modules. Faculty verification, approved bank provisioning and assessment persistence review are open. |
-| Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | Session evidence produces a dated study plan and can prepare a Textbook AI prompt for review and submission. Grounded practice generation and interactive Socratic hints remain open. |
+| Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | The dated plan, editable Textbook AI handoff, and separate interactive practice flow work locally. Live question quality, faculty acceptance, and multi-turn Socratic hints remain open. |
 | Student and faculty dashboards, GitHub repository and public deployment | Partial | The local dashboard and GitHub repository exist. Verify student and faculty workflows separately, data access, and the approved public deployment. The current live revision and hosting settings remain unverified. |
 
 ### Core delivery and acceptance
@@ -150,7 +202,7 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Work | Status | Acceptance evidence to record |
 |---|---|---|
 | Personalized micro-learning and study schedule generation | Completed locally | The dated CN plan uses the learner's study-time budget, current mastery and prerequisite evidence. The browser and API checks verified assessment-first guidance, regeneration and reinforcement. |
-| Grounded diagnostic and practice-question generation | Partial | Curated CN diagnostics exist. Verify generated practice questions and answer keys against approved syllabus-aligned evidence before use. |
+| Grounded diagnostic and practice-question generation | Partial | The CN practice flow validates question structure and evidence identity. Review genuine outputs against approved syllabus-aligned sources and keep them separate from curated diagnostic assessment. |
 | Socratic hints and interactive guided learning | Partial | Prefilled prompts support reasoning and self-checks. Verify staged hints and follow-up interactions with students. |
 | Risk-to-diagnostic-to-coaching flow | Partial | Enrolment lookup and diagnostic-to-coaching handoff are verified locally. Establish and exercise the complete flow, keeping OULAD risk and CN assessment evidence separate. |
 | Student and faculty workflows | Pending | Run separate student and faculty task walkthroughs, covering mobile navigation, faculty demo display, permissions, and failure states. |
@@ -173,6 +225,6 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Textbook figure and diagram retrieval | Deferred until after presentation | Establish reliable retrieval and attribution with approved sources. |
 | Mathematical notation rendering | Deferred from core release | Verify notation fidelity and accessible rendering when prioritized. |
 
-**Recommended next development task** Design and verify a syllabus-grounded, single-concept practice-question flow from a planned activity, including an evidence-gap outcome and claim-to-source checks.
+**Recommended next development task** Review a representative set of practice items for answer accuracy, distractor quality, and claim-to-source support before expanding the coaching workflow. Live generation for that review requires separate authorization.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.
