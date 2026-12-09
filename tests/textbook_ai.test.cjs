@@ -631,3 +631,73 @@ test('a late grade does not reappear after returning to the plan', async () => {
   assert.equal(get('cn-practice-feedback').hidden, true);
   assert.equal(get('cn-practice-verdict').textContent, '');
 });
+
+test('guided learning saves a prediction, delivers hints, and renders revised reasoning as plain text', async () => {
+  const context = setupCoaching(null, {
+    loadPlan: (pathname, inputs) => respond(plannerResult(pathname, inputs)),
+    loadPractice(pathname, body) {
+      if (pathname.endsWith('/practice')) return respond({ ...generatedQuestion, mode: 'guided', stage: 'predict', revision: 0 });
+      if (body.action === 'reveal') return respond({ ...practiceFeedback, correct: true, stage: 'complete', initial_option: 'A',
+        selected_option: 'B', hints_used: 2, initial_reasoning: '<em>Initial</em>', reasoning: '<img> Revised' });
+      return respond({ item_id: 'example-item', stage: 'reconsider', revision: body.revision + 1,
+        hints_remaining: 2 - body.revision, ...(body.action === 'hint' ? { hint: { text: '<b>Compare alternatives</b>' } } : {}) });
+    },
+  });
+  const { get, requests } = context;
+  const generatePlan = await openPlanner(context);
+  await generatePlan();
+  get('cn-plan-activities').children[0].children.find(item => item.textContent === 'Learn with hints').listeners.click();
+  assert.equal(get('cn-practice-title').textContent, 'Guided learning');
+  assert.ok(!requests.some(r => r.url.endsWith('/practice')));
+  await get('cn-practice-generate').listeners.click();
+  assert.equal(JSON.parse(requests.at(-1).options.body).mode, 'guided');
+  assert.equal(get('cn-guided-hint').hidden, true);
+  assert.equal(get('cn-practice-check').textContent, 'Save prediction');
+  const select = index => get('cn-practice-options').children[index].children[0].listeners.change();
+  const submit = () => get('cn-practice-question').listeners.submit({ preventDefault() {} });
+  select(0);
+  get('cn-guided-reasoning').value = '<em>Initial</em>';
+  await submit();
+  assert.equal(get('cn-practice-verdict').textContent, '');
+  assert.equal(get('cn-practice-check').textContent, 'Reveal answer');
+  await get('cn-guided-hint').listeners.click();
+  await get('cn-guided-hint').listeners.click();
+  assert.equal(get('cn-guided-hint').hidden, true);
+  assert.equal(get('cn-guided-hints').children[1].textContent, '<b>Compare alternatives</b>');
+  select(1);
+  get('cn-guided-reasoning').value = '<img> Revised';
+  await submit();
+  const steps = requests.filter(r => r.url.endsWith('/guide')).map(r => JSON.parse(r.options.body));
+  assert.deepEqual(steps, [
+    { action: 'predict', revision: 0, selected_option: 'A', reasoning: '<em>Initial</em>' },
+    { action: 'hint', revision: 1 }, { action: 'hint', revision: 2 },
+    { action: 'reveal', revision: 3, selected_option: 'B', reasoning: '<img> Revised' },
+  ]);
+  assert.equal(get('cn-guided-summary').textContent, 'You revised from A to B. Hints used: 2.');
+  assert.match(get('cn-guided-notes').textContent, /<em>Initial<\/em>[\s\S]*<img> Revised/);
+  assert.ok(!requests.some(r => r.url.endsWith('/api/rag/ask')));
+  get('cn-practice-return').listeners.click();
+  assert.equal(get('cn-plan-result').hidden, false);
+  assert.equal(get('cn-guided-notes').textContent, '');
+});
+
+test('a delayed guided hint does not appear after leaving the exercise', async () => {
+  let release;
+  const context = setupCoaching(null, { loadPractice(pathname, body) {
+    if (pathname.endsWith('/practice')) return respond({ ...generatedQuestion, mode: 'guided', stage: 'predict', revision: 0 });
+    if (body.action === 'predict') return respond({ item_id: 'example-item', stage: 'reconsider', revision: 1, hints_remaining: 2 });
+    return new Promise(resolve => { release = resolve; });
+  } });
+  await openPlanner(context);
+  const { get, requests } = context;
+  get('cn-coaching-list').children[0].children[4].listeners.click();
+  await get('cn-practice-generate').listeners.click();
+  get('cn-practice-options').children[0].children[0].listeners.change();
+  await get('cn-practice-question').listeners.submit({ preventDefault() {} });
+  const pending = get('cn-guided-hint').listeners.click();
+  get('cn-practice-return').listeners.click();
+  release(respond({ item_id: 'example-item', stage: 'reconsider', revision: 2, hints_remaining: 1, hint: { text: 'Old hint' } }));
+  await pending;
+  assert.equal(requests.at(-1).options.signal.aborted, true);
+  assert.equal(get('cn-guided-hints').children.length, 0);
+});

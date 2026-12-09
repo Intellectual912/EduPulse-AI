@@ -1513,13 +1513,13 @@ function initTextbookAI() {
 // ==========================================================================
 // Tab 8: Computer Networks Knowledge Tracing
 // ==========================================================================
-function practiceLaunchButton(activity, openPractice) {
+function practiceLaunchButton(activity, openPractice, guided = false) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn btn-outline cn-practice-launch';
-  button.textContent = 'Practice this concept';
-  button.setAttribute('aria-label', `Practice ${activity.concept_name}`);
-  button.addEventListener('click', () => openPractice(activity));
+  button.textContent = guided ? 'Learn with hints' : 'Practice this concept';
+  button.setAttribute('aria-label', guided ? `Learn ${activity.concept_name} with hints` : `Practice ${activity.concept_name}`);
+  button.addEventListener('click', () => openPractice(activity, guided));
   return button;
 }
 
@@ -1539,6 +1539,14 @@ function initCNPractice(getSessionId) {
   const explanation = document.getElementById('cn-practice-explanation');
   const objective = document.getElementById('cn-practice-objective');
   const sources = document.getElementById('cn-practice-sources');
+  const guideControls = document.getElementById('cn-guided-controls');
+  const guideStage = document.getElementById('cn-guided-stage');
+  const reasoning = document.getElementById('cn-guided-reasoning');
+  const hints = document.getElementById('cn-guided-hints');
+  const hintButton = document.getElementById('cn-guided-hint');
+  const reflection = document.getElementById('cn-guided-reflection');
+  const reflectionSummary = document.getElementById('cn-guided-summary');
+  const notes = document.getElementById('cn-guided-notes');
   const outcomes = {
     insufficient_evidence: 'The textbook passages did not provide enough evidence for a question on this concept.',
     generation_unavailable: 'Question generation is temporarily unavailable. You can try again or return to your plan.',
@@ -1549,6 +1557,7 @@ function initCNPractice(getSessionId) {
   let controller;
   let itemId;
   let selected;
+  let guide;
 
   function setStatus(message, state = '') {
     status.textContent = message;
@@ -1567,6 +1576,17 @@ function initCNPractice(getSessionId) {
     verdict.textContent = '';
     explanation.textContent = '';
     objective.textContent = '';
+    guide = null;
+    guideControls.hidden = true;
+    guideStage.hidden = true;
+    hintButton.hidden = true;
+    reasoning.value = '';
+    reasoning.disabled = false;
+    hints.replaceChildren();
+    reflection.hidden = true;
+    reflectionSummary.textContent = '';
+    notes.textContent = '';
+    check.textContent = 'Check answer';
   }
 
   function reset() {
@@ -1600,7 +1620,9 @@ function initCNPractice(getSessionId) {
     clearItem();
     setStatus('Finding textbook evidence and generating one question…', 'loading');
     try {
-      const response = await post('', { concept_id: context.concept_id, module: context.module }, signal);
+      const request = { concept_id: context.concept_id, module: context.module };
+      if (context.guided) request.mode = 'guided';
+      const response = await post('', request, signal);
       if (signal.aborted) return;
       if (response.status === 409) {
         setStatus('A practice request is already in progress. Please wait and try again.', 'error');
@@ -1620,6 +1642,7 @@ function initCNPractice(getSessionId) {
         return;
       }
       if (data.concept_id !== context.concept_id || data.module !== context.module ||
+          (context.guided && (data.mode !== 'guided' || data.stage !== 'predict' || data.revision !== 0)) ||
           typeof data.item_id !== 'string' || !data.item_id ||
           typeof data.question !== 'string' || !data.question.trim() || !data.options ||
           Object.keys(data.options).length !== 4 ||
@@ -1629,6 +1652,13 @@ function initCNPractice(getSessionId) {
       }
 
       itemId = data.item_id;
+      if (context.guided) {
+        guide = { stage: 'predict', revision: data.revision };
+        guideControls.hidden = false;
+        guideStage.hidden = false;
+        guideStage.textContent = '1. Make a prediction. What makes your choice plausible?';
+        check.textContent = 'Save prediction';
+      }
       prompt.textContent = data.question;
       for (const [key, value] of Object.entries(data.options)) {
         const label = document.createElement('label');
@@ -1658,17 +1688,23 @@ function initCNPractice(getSessionId) {
     }
   });
 
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
+  async function submitPractice(action) {
     if (!context || !itemId || !selected || controller || context.session !== getSessionId()) return;
     controller = new AbortController();
     const { signal } = controller;
     check.disabled = true;
+    hintButton.disabled = true;
+    reasoning.disabled = true;
     const radios = options.querySelectorAll('input');
     radios.forEach(radio => { radio.disabled = true; });
-    setStatus('Checking your answer…', 'loading');
+    setStatus(action === 'hint' ? 'Getting a reasoning hint…' : 'Saving your response…', 'loading');
     try {
-      const response = await post(`/${encodeURIComponent(itemId)}/answer`, { selected_option: selected }, signal);
+      const body = guide ? { action, revision: guide.revision } : {};
+      if (action !== 'hint') {
+        body.selected_option = selected;
+        if (guide) body.reasoning = reasoning.value;
+      }
+      const response = await post(`/${encodeURIComponent(itemId)}/${guide ? 'guide' : 'answer'}`, body, signal);
       if (signal.aborted) return;
       if (response.status === 409) {
         const error = await response.json();
@@ -1687,6 +1723,20 @@ function initCNPractice(getSessionId) {
       const data = await response.json();
       if (signal.aborted || context.session !== getSessionId()) return;
       if (data.item_id !== itemId) throw new Error();
+      if (guide && action !== 'reveal') {
+        guide = { stage: data.stage, revision: data.revision };
+        guideStage.textContent = '2. Reconsider. Keep or revise your answer. Reveal it when you are ready.';
+        check.textContent = 'Reveal answer';
+        hintButton.hidden = !data.hints_remaining;
+        if (data.hint) {
+          const entry = document.createElement('li');
+          entry.textContent = data.hint.text;
+          hints.appendChild(entry);
+        }
+        setStatus(data.hint ? 'General reasoning hint added.' : 'Prediction saved.');
+        if (action === 'predict' || hintButton.hidden) guideStage.focus();
+        return;
+      }
       verdict.textContent = `${data.correct ? 'Correct' : 'Incorrect'} · Answer ${data.correct_option}`;
       explanation.textContent = data.explanation;
       objective.textContent = `Learning objective: ${data.learning_objective}`;
@@ -1695,17 +1745,32 @@ function initCNPractice(getSessionId) {
         entry.textContent = `${source.source} · PDF page ${source.page} · ${source.passage_id}`;
         sources.appendChild(entry);
       }
+      if (guide) {
+        guideStage.textContent = '3. Reflect on your answer.';
+        hintButton.hidden = true;
+        reflection.hidden = false;
+        const change = data.initial_option === data.selected_option
+          ? `You kept answer ${data.selected_option}.` : `You revised from ${data.initial_option} to ${data.selected_option}.`;
+        reflectionSummary.textContent = `${change} Hints used: ${data.hints_used}.`;
+        const initialNote = data.initial_reasoning && data.initial_reasoning !== data.reasoning
+          ? `Initial reasoning: ${data.initial_reasoning}` : '';
+        const finalNote = data.reasoning ? `Your reasoning: ${data.reasoning}` : '';
+        notes.textContent = [initialNote, finalNote].filter(Boolean).join('\n');
+      }
       itemId = null;
       feedback.hidden = false;
       setStatus('');
       verdict.focus();
     } catch {
-      if (!signal.aborted) setStatus('Your answer could not be checked. Try again.', 'error');
+      if (!signal.aborted) setStatus(guide ? 'This step could not be saved. Try again.' :
+        'Your answer could not be checked. Try again.', 'error');
     } finally {
       if (!signal.aborted) {
         controller = null;
         if (itemId !== null) {
           check.disabled = false;
+          hintButton.disabled = false;
+          reasoning.disabled = false;
           radios.forEach(radio => { radio.disabled = false; });
         } else {
           generate.textContent = 'Try another question';
@@ -1714,15 +1779,22 @@ function initCNPractice(getSessionId) {
         }
       }
     }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    return submitPractice(guide ? (guide.stage === 'predict' ? 'predict' : 'reveal') : 'answer');
   });
+  hintButton.addEventListener('click', () => submitPractice('hint'));
 
   reset();
   return {
-    open(activity) {
+    open(activity, guided = false) {
       const session = getSessionId();
       if (!session) return;
       reset();
-      context = { session, concept_id: activity.concept_id, module: activity.module };
+      context = { session, concept_id: activity.concept_id, module: activity.module, guided };
+      title.textContent = guided ? 'Guided learning' : 'Concept practice';
       topic.textContent = `${activity.concept_name} · Module ${activity.module}`;
       panel.hidden = false;
       title.focus();
@@ -1799,7 +1871,8 @@ function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
         button.textContent = activity.kind === 'reinforcement' ? 'Practice with Textbook AI' : 'Study with Textbook AI';
         button.setAttribute('aria-label', `${button.textContent}: ${activity.concept_name}`);
         button.addEventListener('click', () => openTextbookStudyPrompt(activity.prompt));
-        if (activity.in_session_scope) item.appendChild(practiceLaunchButton(activity, openPractice));
+        if (activity.in_session_scope) item.append(practiceLaunchButton(activity, openPractice),
+          practiceLaunchButton(activity, openPractice, true));
       } else {
         const action = document.createElement('p');
         action.textContent = activity.action;
@@ -2038,6 +2111,7 @@ function initKnowledgeTracing() {
         button.addEventListener('click', () => openTextbookStudyPrompt(step.prompt));
         item.appendChild(button);
         item.appendChild(practiceLaunchButton(step, practice.open));
+        item.appendChild(practiceLaunchButton(step, practice.open, true));
       }
       coachingList.appendChild(item);
     }

@@ -1706,6 +1706,27 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .cn-practice-launch { margin-inline-end: 8px; }
 #cn-coaching-list li > button:not(.cn-practice-launch) { margin-inline-end: 8px; }
 .cn-practice-feedback:not([hidden]) + .primary-btn { margin-top: 12px; }
+.cn-guided-controls { margin: 12px 0; }
+.cn-guided-controls label { display: block; margin: 8px 0 4px; font-weight: 650; }
+.cn-guided-controls textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 620px;
+  padding: 8px;
+  border: 1px solid var(--border-glass);
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+.cn-guided-controls p, #cn-guided-hints {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+#cn-guided-hints { margin: 6px 0; padding-left: 20px; }
+#cn-guided-hint[hidden] { display: none; }
+#cn-guided-stage { color: var(--text-primary); font-size: 14px; font-weight: 650; margin-top: 10px; }
+#cn-guided-notes { white-space: pre-wrap; }
 
 @media (max-width: 500px) {
   .cn-plan-field { flex: 1 1 135px; }

@@ -27,7 +27,8 @@
 - **Saved ML reporting checkpoint** `3e50be3483afecdffa3d62bbf9dfff1a0db77231` on `dev/edupulse-stabilization`, with message `Align model evaluation reporting and feature metadata`. It includes the verified model labels, feature metadata, simulator explanations, and regression evidence.
 - **Saved GitHub checkpoint** `e1efe1d11e7ad791b87421244ca12f8713c4c9f0` on `dev/edupulse-stabilization`, with message `Record remaining faculty requirements and release roadmap`. Local and remote development refs matched at the start of the planner task.
 - **Saved study planner checkpoint** `ce358d73ebe45a82b8aab3b9db5fe90a0708a6ce`, with message `Implement evidence-based personalized micro-learning schedules`. It is local on `dev/edupulse-stabilization`.
-- **Current task** Independent local acceptance and stabilization of textbook-grounded concept practice. Practice changes remain uncommitted for review.
+- **Saved grounded practice checkpoint** `2c8645c19b0f2b4dd76ee388b18af061d275b83b`, with message `Implement and validate textbook-grounded interactive practice`. The four acceptance artifacts were copied to a private local evidence directory outside Git and verified by SHA-256.
+- **Current task** Interactive Socratic coaching through guided CN practice. The guided-learning changes remain uncommitted for review.
 
 ## Deployment resource inventory
 
@@ -131,7 +132,7 @@ These are the historically reported settings. The current hosted revision, setti
 - Live Module 1 examples included a 15-minute assessment-first plan with 10 minutes for Data Communication, a 30-minute plan with 15 minutes of targeted Data Communication study after two incorrect answers (17.21% estimated mastery), and a 30-minute plan with two 10-minute assessment activities plus a 10-minute Data Communication self-check after two correct answers (89.03%). These are session estimates for demo diagnostics.
 - **158/158 pytest cases in 17.01 seconds**, **25/25 Node regressions**, JavaScript syntax checking, and **26 focused localhost API checks** passed. The API checks covered all budgets, bank scope, repeatability, session isolation, invalid requests, unchanged mastery, and unchanged scores for the `6516 / AAA / 2014J` model replay.
 - Headless Chrome at **1440 × 1000** and **390 × 844** exercised real assessment-first, low-estimate and reinforcement sessions, keyboard generation, evidence and duration changes, cross-module guidance, request-error recovery, and editable Textbook AI handoff. The **1920 × 1080** check covered assessment-first planning and duration changes. Normal planner text measured **9.55:1** against its surface. No page-level horizontal overflow or automatic Textbook AI requests were observed.
-- Planning does not save progress or transfer assessment evidence across sessions. Generated plans expire with the diagnostic session. Date and duration remain available while changing sessions on the same page. Interactive Socratic hints and persistent personalized guidance remain open.
+- Planning does not save progress or transfer assessment evidence across sessions. Generated plans expire with the diagnostic session. Date and duration remain available while changing sessions on the same page. Persistent personalized guidance remains open.
 
 ## Textbook-grounded practice verification
 
@@ -184,6 +185,12 @@ The final coverage judgment is **28 relevant, 6 partial, 0 insufficient**. The f
 
 The final run passed **199/199 pytest** in **18.11 s**, **34/34 Node regressions** in **97 ms**, `node --check web/app.js`, and **49/49 localhost API checks** in **4.15 s**, all with exit code **0**. Pytest ran with `python -B -m pytest -p no:cacheprovider tests -q --basetemp <private temp>`. The Node run used `node --test` on both `tests/*.test.cjs` files. The local Node harness launched the mocked application and headless Chrome at **1440 × 1000**, **1920 × 1080**, and **390 × 844**. It verified long-text wrapping, keyboard selection, focus restoration, stale-response suppression, loading and failure states, and no page-level horizontal overflow. The API checks covered all five modules, preserved study plans and recommendations, ordinary Textbook AI fallback and unmatched-citation warnings, and three unchanged XGBoost/LSTM reference pairs. No live provider requests were made.
 
+### Interactive Socratic coaching
+
+The guided exercise uses the grounded practice question and one-item session slot. Learners record a first prediction, optionally write their reasoning, request up to two graduated general hints, and keep or revise the prediction before revealing the answer. Feedback includes the initial and final choices, hint use, and learner notes beside the sourced explanation. Written reasoning stays local to the session and receives no automated score. Diagnostic attempts, mastery, and plans are preserved. See [guided mode and state transitions](PROJECT_CONTEXT.md#interactive-socratic-coaching).
+
+The full suite passed **202/202 pytest cases in 18.50 s**, **36/36 Node regressions**, and `node --check web/app.js`. The offline localhost harness passed **61/61** checks, including ordinary practice, Textbook AI backup and citation warnings, all five CN modules, and three established XGBoost/LSTM reference pairs. Headless Chrome exercised the full study-plan-to-guided-practice flow at **1440 × 1000**, **1920 × 1080**, and **390 × 844**. Checks included keyboard selection, long-text wrapping without horizontal overflow, two hints, correct and incorrect answers, evidence-gap recovery, and return to the original plan. Chrome also verified that the hint button disappears when the two hints are exhausted. Provider transports were mocked. There were no live AI requests or provider calls for guided steps after generation.
+
 ## Remaining work checklist
 
 Use this section as the release checklist for the [recovered faculty requirements and milestones](PROJECT_CONTEXT.md#recovered-faculty-requirements-and-milestones). **Completed** means verified at the scope stated here. **Partial** means the current evidence covers only part of the requirement. **Pending** entries need work or acceptance evidence. **Deferred** entries are outside this release checklist's core scope.
@@ -194,7 +201,7 @@ Use this section as the release checklist for the [recovered faculty requirement
 |---|---|---|
 | Sequential early-warning risk classification | Completed locally | Weekly LSTM and tabular XGBoost serve separate day-28 scores. Saved held-out metrics reproduced and all three enrolment examples verified. Use the documented OULAD and calibration limitations in the report and demonstration. |
 | Concept Knowledge Tracing and prerequisite gaps | Partial | Sessions, mastery and prerequisites work across all five local CN modules. Faculty verification, approved bank provisioning and assessment persistence review are open. |
-| Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | The dated plan, editable Textbook AI handoff, and separate interactive practice flow work locally. Live question quality, faculty acceptance, and multi-turn Socratic hints remain open. |
+| Syllabus-grounded Socratic coaching, micro-learning schedules and practice | Partial | The dated plan, editable Textbook AI handoff, and guided practice flow work locally. Live question quality, faculty acceptance, and adaptive tutoring remain open. |
 | Student and faculty dashboards, GitHub repository and public deployment | Partial | The local dashboard and GitHub repository exist. Verify student and faculty workflows separately, data access, and the approved public deployment. The current live revision and hosting settings remain unverified. |
 
 ### Core delivery and acceptance
@@ -203,7 +210,7 @@ Use this section as the release checklist for the [recovered faculty requirement
 |---|---|---|
 | Personalized micro-learning and study schedule generation | Completed locally | The dated CN plan uses the learner's study-time budget, current mastery and prerequisite evidence. The browser and API checks verified assessment-first guidance, regeneration and reinforcement. |
 | Grounded diagnostic and practice-question generation | Partial | The CN practice flow validates question structure and evidence identity. Review genuine outputs against approved syllabus-aligned sources and keep them separate from curated diagnostic assessment. |
-| Socratic hints and interactive guided learning | Partial | Prefilled prompts support reasoning and self-checks. Verify staged hints and follow-up interactions with students. |
+| Socratic hints and interactive guided learning | Implemented locally | Guided practice supports an initial prediction, graduated reasoning prompts, revision and reflection. Review question accuracy, hint usefulness, and learner interaction before release. |
 | Risk-to-diagnostic-to-coaching flow | Partial | Enrolment lookup and diagnostic-to-coaching handoff are verified locally. Establish and exercise the complete flow, keeping OULAD risk and CN assessment evidence separate. |
 | Student and faculty workflows | Pending | Run separate student and faculty task walkthroughs, covering mobile navigation, faculty demo display, permissions, and failure states. |
 | Assessment persistence review | Pending | Define persistence, restart behavior, data retention and access requirements. Current BKT sessions are in memory. |
@@ -225,6 +232,6 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Textbook figure and diagram retrieval | Deferred until after presentation | Establish reliable retrieval and attribution with approved sources. |
 | Mathematical notation rendering | Deferred from core release | Verify notation fidelity and accessible rendering when prioritized. |
 
-**Recommended next development task** Review a representative set of practice items for answer accuracy, distractor quality, and claim-to-source support before expanding the coaching workflow. Live generation for that review requires separate authorization.
+**Recommended next development task** Run the documented eight-prompt live acceptance protocol after passage-use permission and separate authorization, with faculty review of answer accuracy, distractors, claim-to-source support, and the guided feedback experience.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.

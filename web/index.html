@@ -801,12 +801,20 @@
             </div>
             <p class="cn-practice-notice">AI-generated practice, pending faculty verification. Your answers here do not change diagnostic mastery.</p>
             <p class="cn-practice-status" id="cn-practice-status" role="status"></p>
+            <p id="cn-guided-stage" role="status" tabindex="-1" hidden></p>
             <form class="cn-practice-question" id="cn-practice-question" hidden>
               <h5 id="cn-practice-prompt" tabindex="-1"></h5>
               <fieldset>
                 <legend>Choose one answer</legend>
                 <div id="cn-practice-options"></div>
               </fieldset>
+              <div class="cn-guided-controls" id="cn-guided-controls" hidden>
+                <label for="cn-guided-reasoning">Your reasoning (optional)</label>
+                <textarea id="cn-guided-reasoning" rows="3" maxlength="600" aria-describedby="cn-guided-privacy"></textarea>
+                <p id="cn-guided-privacy">Up to 600 characters. This exercise keeps your reasoning in the current session and does not grade it or send it to an AI provider.</p>
+                <ol id="cn-guided-hints" aria-live="polite"></ol>
+                <button class="btn btn-outline" id="cn-guided-hint" type="button" hidden>Get a hint</button>
+              </div>
               <button class="primary-btn" id="cn-practice-check" type="submit" disabled>Check answer</button>
             </form>
             <div class="cn-practice-feedback" id="cn-practice-feedback" hidden>
@@ -815,6 +823,11 @@
               <p id="cn-practice-objective"></p>
               <p class="cn-practice-source-note">Retrieved evidence references · support for the explanation still needs review.</p>
               <ul id="cn-practice-sources"></ul>
+              <div id="cn-guided-reflection" hidden>
+                <p id="cn-guided-summary"></p>
+                <p id="cn-guided-notes"></p>
+                <p>Compare your reasoning with the explanation. What principle would you apply to a similar question?</p>
+              </div>
             </div>
             <button class="primary-btn" id="cn-practice-generate" type="button">Generate question</button>
           </section>

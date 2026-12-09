@@ -508,3 +508,70 @@ def test_practice_failure_states_never_expose_raw_provider_output(client, monkey
     session_id = start_session(client, {})["session_id"]
     monkeypatch.setattr(cn_practice, "generate_practice", lambda _: {"status": status})
     assert practice(client, session_id).json() == {"session_id": session_id, "status": status}
+
+
+def guide(client, session_id, item_id, action, revision, **values):
+    return client.post(f"{CN_API}/sessions/{session_id}/practice/{item_id}/guide", json={
+        "action": action, "revision": revision, **values,
+    })
+
+
+def test_guided_prediction_hints_and_revision_keep_diagnostic_evidence_intact(client, practice_generator):
+    session_id = start_session(client, {"module": 1})["session_id"]
+    submit(client, session_id, "intro-a")
+    before = report(client, session_id), study_plan(client, session_id).json()
+    question = practice(client, session_id, mode="guided").json()
+    assert (question["mode"], question["stage"], question["revision"]) == ("guided", "predict", 0)
+    item_id = question["item_id"]
+    assert check_practice(client, session_id, item_id).status_code == 409
+    assert guide(client, session_id, item_id, "reveal", 0, selected_option="B").status_code == 409
+    assert guide(client, session_id, item_id, "hint", 0).status_code == 409
+    initial = "<img src=x onerror=alert(1)>"
+    prediction = guide(client, session_id, item_id, "predict", 0, selected_option="A", reasoning=initial).json()
+    assert prediction == {"item_id": item_id, "stage": "reconsider", "revision": 1, "hints_remaining": 2}
+    assert guide(client, session_id, item_id, "predict", 1, selected_option="B").status_code == 409
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        pair = list(executor.map(lambda _: guide(client, session_id, item_id, "hint", 1), range(2)))
+    assert sorted(response.status_code for response in pair) == [200, 409]
+    first = next(response.json() for response in pair if response.status_code == 200)
+    second = guide(client, session_id, item_id, "hint", 2).json()
+    for step in [question, first, second]:
+        assert not {"correct_option", "explanation", "sources", "learning_objective", "correct"} & set(step)
+    assert [first["hint"]["level"], second["hint"]["level"]] == [1, 2]
+    assert first["hint"]["kind"] == second["hint"]["kind"] == "general_reasoning"
+    assert guide(client, session_id, item_id, "hint", 3).status_code == 409
+    assert guide(client, session_id, item_id, "reveal", 2, selected_option="B").status_code == 409
+    final = guide(client, session_id, item_id, "reveal", 3, selected_option="B", reasoning="I compared the choices.").json()
+    assert (final["stage"], final["correct"], final["hints_used"]) == ("complete", True, 2)
+    assert (final["initial_option"], final["selected_option"]) == ("A", "B")
+    assert final["initial_reasoning"] == initial and final["reasoning"] == "I compared the choices."
+    assert guide(client, session_id, item_id, "reveal", 3, selected_option="B").status_code == 409
+    assert practice_generator[0] == ["intro"]
+    assert (report(client, session_id), study_plan(client, session_id).json()) == before
+
+
+def test_guided_mode_is_scoped_and_accepts_empty_reasoning_and_incorrect_final_answer(client, practice_generator):
+    one = start_session(client, {})["session_id"]
+    two = start_session(client, {})["session_id"]
+    item = practice(client, one, mode="guided").json()["item_id"]
+    assert guide(client, two, item, "predict", 0, selected_option="A").status_code == 409
+    assert guide(client, one, item, "predict", 0, selected_option="A", reasoning="x" * 601).status_code == 422
+    assert guide(client, one, item, "hint", True).status_code == 422
+    assert guide(client, one, item, "hint", 0, reasoning="extra").status_code == 422
+    assert guide(client, one, item, "predict", 0, selected_option="A").status_code == 200
+    result = guide(client, one, item, "reveal", 1, selected_option="A").json()
+    assert result["correct"] is False and result["reasoning"] == "" and result["hints_used"] == 0
+    ordinary = practice(client, one).json()["item_id"]
+    assert guide(client, one, ordinary, "predict", 0, selected_option="B").status_code == 409
+    assert check_practice(client, one, ordinary).json()["correct"] is True
+
+
+def test_failed_guided_generation_keeps_previous_exercise_available(client, practice_generator, monkeypatch):
+    from src import cn_practice
+
+    session = start_session(client, {})["session_id"]
+    item = practice(client, session, mode="guided").json()["item_id"]
+    for status in ("insufficient_evidence", "generation_unavailable"):
+        monkeypatch.setattr(cn_practice, "generate_practice", lambda _: {"status": status})
+        assert practice(client, session, mode="guided").json() == {"status": status, "session_id": session}
+    assert guide(client, session, item, "predict", 0, selected_option="B").status_code == 200

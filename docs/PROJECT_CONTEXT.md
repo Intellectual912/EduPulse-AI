@@ -120,6 +120,14 @@ Each in-memory CN session holds at most one unanswered item. A successful replac
 
 For an authorized live acceptance run, first establish permission for the specific passages and providers. Use a private run of eight prompts and at most 16 provider attempts, including fallback. Cover one source-supported example per CN module, two evidence-gap scenarios, and one controlled primary timeout. Record model, routing outcome, duration, status, and passage IDs. Have a reviewer verify the stem, one defensible answer, explanation and quotation, distractors, objective, and syllabus fit against the source. Require appropriate abstention on both gap cases and a valid backed-up item on the timeout case. Reject any unsupported or answer-revealing item. Keep review records private and exclude learner data. Live provider quality remains unverified.
 
+### Interactive Socratic coaching
+
+**Learn with hints** opens guided learning from the study plan or coaching report. An explicit generation request uses the same grounded question pipeline and adds `mode: guided`. The existing practice state holds the initial prediction, optional initial reasoning, hint count, and revision. `POST /api/cn-knowledge-tracing/sessions/{session_id}/practice/{item_id}/guide` accepts `predict`, `hint`, or `reveal` with the latest revision. The learner saves an initial choice, can request up to two hints and revise the choice, then explicitly reveals feedback. The ordinary answer endpoint rejects guided items.
+
+Hints are labeled general reasoning prompts. The first asks the learner to identify the question's relevant condition or principle. The next asks them to compare their choice with an alternative in a small example. These prompts use no answer key and assert no textbook facts. Question generation supplies the draft item and its validated provenance. The hint, prediction, revision, and reveal actions make no provider calls.
+
+Optional reasoning is bounded to 600 characters, rendered as plain text, and compared with the final academic explanation for reflection. The application records initial versus final selections and hint use. It does not score or semantically interpret written explanations. Guided state lives in the existing one-item practice slot, uses the same session lock, and expires when the item is revealed, replaced, or the server restarts. Guiding and revealing leave BKT data and study plans intact. Faculty verification, semantic answer review, live providers, durable learning history, and adaptive conversational tutoring remain open.
+
 ## RAG and faculty feedback
 
 - `src/extract_rag_pdfs.py` uses PyMuPDF and Tesseract for native extraction and OCR. `src/chunk_rag_documents.py` slices text within each PDF page into 1,000-character chunks with 150 characters of overlap. `src/embed_rag_chunks.py` produces normalized `all-MiniLM-L6-v2` embeddings. The verified local index has **5,287 chunks** with **384-dimensional** embeddings.

@@ -12,7 +12,7 @@ from typing import Annotated, Optional, Dict, Any, List, Literal
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, field_validator
 
 from src import cn_diagnostic_service
 
@@ -197,11 +197,25 @@ class CNPracticeInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     concept_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
     module: StrictInt = Field(gt=0)
+    mode: Literal["practice", "guided"] = "practice"
 
 
 class CNPracticeAnswerInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     selected_option: Literal["A", "B", "C", "D"]
+
+
+class CNGuideHint(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    action: Literal["hint"]
+    revision: StrictInt = Field(ge=0, le=3)
+
+
+class CNGuideChoice(CNPracticeAnswerInput):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    action: Literal["predict", "reveal"]
+    revision: StrictInt = Field(ge=0, le=3)
+    reasoning: Annotated[str, StringConstraints(max_length=600, strip_whitespace=True)] = ""
 
 @app.get("/api/health")
 def health():
@@ -1037,7 +1051,7 @@ def create_cn_practice(session_id: str, payload: CNPracticeInput):
     if service is None:
         raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
     try:
-        item = service.create_practice(payload.concept_id, payload.module)
+        item = service.create_practice(payload.concept_id, payload.module, guided=payload.mode == "guided")
     except cn_diagnostic_service.PracticeConceptNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except cn_diagnostic_service.PracticeConflict as exc:
@@ -1055,6 +1069,25 @@ def check_cn_practice_answer(session_id: str, item_id: uuid.UUID, payload: CNPra
         raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
     try:
         return service.check_practice_answer(item_id, payload.selected_option)
+    except cn_diagnostic_service.PracticeBusy:
+        raise HTTPException(status_code=409, detail={"code": "practice_busy"}) from None
+    except cn_diagnostic_service.PracticeConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@app.post("/api/cn-knowledge-tracing/sessions/{session_id}/practice/{item_id}/guide")
+def advance_cn_guide(
+    session_id: str,
+    item_id: uuid.UUID,
+    payload: Annotated[CNGuideHint | CNGuideChoice, Field(discriminator="action")],
+):
+    service = CN_SESSIONS.get(session_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Diagnostic session not found or expired.")
+    try:
+        return service.advance_guided_practice(
+            item_id, **payload.model_dump(),
+        )
     except cn_diagnostic_service.PracticeBusy:
         raise HTTPException(status_code=409, detail={"code": "practice_busy"}) from None
     except cn_diagnostic_service.PracticeConflict as exc:

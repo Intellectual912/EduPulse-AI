@@ -5,6 +5,7 @@ from collections import Counter
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
+from dataclasses import dataclass
 
 from src.cn_knowledge_tracing import ConceptMasteryTracker
 
@@ -29,6 +30,20 @@ class PracticeConflict(ValueError):
 
 class PracticeBusy(PracticeConflict):
     pass
+
+
+@dataclass
+class GuidedProgress:
+    initial_option: str | None = None
+    reasoning: str = ""
+    revision: int = 0
+    hints_used: int = 0
+
+
+REASONING_HINTS = (
+    "Identify the condition or relationship the question asks about. Name the principle you would use before comparing the choices.",
+    "Compare your first choice with the strongest alternative. Try a small example where they predict different outcomes. Which outcome fits the question's conditions?",
+)
 
 
 class CNDiagnosticService:
@@ -377,7 +392,7 @@ class CNDiagnosticService:
             "deferred": deferred,
         }
 
-    def create_practice(self, concept_id, module):
+    def create_practice(self, concept_id, module, *, guided=False):
         concept = self.concepts.get(concept_id)
         if concept_id not in self._concept_scope or concept["module"] != module:
             raise PracticeConceptNotFound("This concept is not in the diagnostic session's scope.")
@@ -393,7 +408,10 @@ class CNDiagnosticService:
 
             public = {key: result[key] for key in ("status", "question", "options", "verification_status")}
             public.update(item_id=uuid4(), concept_id=concept_id, concept_name=concept["concept_name"], module=module)
-            self._practice_item = (public["item_id"], result)
+            progress = GuidedProgress() if guided else None
+            if progress is not None:
+                public.update(mode="guided", stage="predict", revision=progress.revision)
+            self._practice_item = (public["item_id"], result, progress)
             return public
         finally:
             self._practice_lock.release()
@@ -402,19 +420,63 @@ class CNDiagnosticService:
         if not self._practice_lock.acquire(blocking=False):
             raise PracticeBusy("A practice request is already in progress.")
         try:
-            if self._practice_item is None or self._practice_item[0] != item_id:
-                raise PracticeConflict("This practice question was already checked or is no longer active.")
-            _, item = self._practice_item
+            item, progress = self._active_practice(item_id)
+            if progress is not None:
+                raise PracticeConflict("Use the guided actions to complete this exercise.")
             self._practice_item = None
-            return {
-                "item_id": item_id,
-                "correct": selected_option == item["correct_option"],
-                "correct_option": item["correct_option"],
-                "explanation": item["explanation"],
-                "learning_objective": item["learning_objective"],
-                "sources": item["sources"],
-                "verification_status": item["verification_status"],
-            }
+            return self._practice_feedback(item_id, item, selected_option)
+        finally:
+            self._practice_lock.release()
+
+    def _active_practice(self, item_id):
+        if self._practice_item is None or self._practice_item[0] != item_id:
+            raise PracticeConflict("This practice question was already checked or is no longer active.")
+        return self._practice_item[1:]
+
+    @staticmethod
+    def _practice_feedback(item_id, item, selected_option):
+        return {
+            "item_id": item_id,
+            "correct": selected_option == item["correct_option"],
+            "correct_option": item["correct_option"],
+            "explanation": item["explanation"],
+            "learning_objective": item["learning_objective"],
+            "sources": item["sources"],
+            "verification_status": item["verification_status"],
+        }
+
+    def advance_guided_practice(self, item_id, action, revision, *, selected_option=None, reasoning=""):
+        if not self._practice_lock.acquire(blocking=False):
+            raise PracticeBusy("A practice request is already in progress.")
+        try:
+            item, progress = self._active_practice(item_id)
+            if progress is None or revision != progress.revision:
+                raise PracticeConflict("This guided exercise or step is no longer active.")
+            next_state = {"item_id": item_id, "stage": "reconsider", "revision": revision + 1}
+            if action == "predict" and progress.initial_option is None:
+                progress.initial_option = selected_option
+                progress.reasoning = reasoning
+            elif action == "hint" and progress.initial_option is not None and progress.hints_used < len(REASONING_HINTS):
+                hint = REASONING_HINTS[progress.hints_used]
+                progress.hints_used += 1
+                next_state["hint"] = {"text": hint, "kind": "general_reasoning", "level": progress.hints_used}
+            elif action == "reveal" and progress.initial_option is not None:
+                self._practice_item = None
+                return {
+                    **next_state,
+                    **self._practice_feedback(item_id, item, selected_option),
+                    "stage": "complete",
+                    "initial_option": progress.initial_option,
+                    "selected_option": selected_option,
+                    "hints_used": progress.hints_used,
+                    "reasoning": reasoning,
+                    "initial_reasoning": progress.reasoning,
+                }
+            else:
+                raise PracticeConflict("This action is not available at the current guided step.")
+            progress.revision += 1
+            next_state["hints_remaining"] = len(REASONING_HINTS) - progress.hints_used
+            return next_state
         finally:
             self._practice_lock.release()
 
