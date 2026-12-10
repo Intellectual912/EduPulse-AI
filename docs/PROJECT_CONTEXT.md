@@ -4,13 +4,13 @@
 
 EduPulse AI identifies enrolments that may benefit from early intervention. Its academic objectives are tabular XGBoost risk classification, weekly LSTM sequence classification, concept diagnostics using Bayesian Knowledge Tracing (BKT), textbook-grounded assistance aligned with VTU resources, and coaching and learning recommendations. Keep the two model scores separate and label historical `Fail` or `Withdrawn` outcomes explicitly. Both models were built from OULAD and await validation with VTU students.
 
-`server.py` exposes `server:app` and serves the same-origin vanilla frontend in `web/index.html`, `web/app.js`, and `web/style.css`. It loads the processed feature table and manifest on startup. Saved prediction artifacts load on first use. Diagnostic sessions are in memory. `src/` houses preprocessing, training, evaluation, and RAG ingestion scripts as well as runtime services. `reports/` and `notebooks/data_exploration.ipynb` hold offline evidence. The browser uses Chart.js, Marked, DOMPurify, and Google Fonts through CDNs.
+`server.py` exposes `server:app` and serves the same-origin vanilla frontend in `web/index.html`, `web/app.js`, and `web/style.css`. It loads the processed feature table and manifest on startup. Saved prediction artifacts load on first use. Diagnostic sessions are in memory. `src/` houses preprocessing, training, evaluation, and RAG ingestion scripts as well as runtime services. `reports/` and `notebooks/data_exploration.ipynb` hold offline evidence. Overview uses native HTML tables and bars. Marked, DOMPurify, and web fonts load from CDNs.
 
 | Frontend section | Service and purpose |
 |---|---|
-| Overview | `GET /api/overview` for saved historical cohort and outcome statistics. |
-| Student Cohort and detail drawer | `GET /api/students` for search, filters, and pagination. `GET /api/student/{id_student}` for the selected enrolment, rule-based risk factors, coaching prompt, and proposed intervention. `GET /api/model-predict/{id_student}` and `GET /api/lstm-predict/{id_student}` display separate model predictions. All three drawer requests use `module` and `presentation` to specify the full enrolment key. |
-| Risk Simulator | `POST /api/simulate` returns an illustrative score and rule-based coaching advice from slider inputs. |
+| Overview | `GET /api/overview` for historical outcome counts, unique learners, cohort shares, and within-outcome means with per-measure denominators. |
+| Student Cohort and detail drawer | `GET /api/students` for search, filters, stable sorting, and pagination. `GET /api/student/{id_student}` for recorded evidence and labelled rule-based review cues. `GET /api/model-predict/{id_student}` and `GET /api/lstm-predict/{id_student}` display separate model predictions. All three drawer requests use `module` and `presentation` to specify the full enrolment key. |
+| Risk Simulator | `POST /api/simulate` returns an illustrative score, seven rule contributions, and general support suggestions for a hypothetical scenario. |
 | Cutoff Window and Feature Catalog | `GET /api/cutoff-diagnostics` and `GET /api/features` show observation-window diagnostics and feature metadata. |
 | Pipeline Audit | Preprocessing checks, EDA figures served under `/figures`, and artifact-specific held-out metrics from `GET /api/model-evaluation`. |
 | Textbook AI | `POST /api/rag/ask` receives a standalone question for the selected subject, including edited study prompts explicitly submitted by the learner. |
@@ -19,6 +19,8 @@ EduPulse AI identifies enrolments that may benefit from early intervention. Its 
 `GET /api/health` reports dataset rows, feature count, and cutoff, along with file presence for the CN and cutoff inputs and whether the cutoff table loaded. It is an availability indicator for those resources. Inference, valid diagnostic content, and RAG operation require separate checks.
 
 Detail and prediction requests with partial identities remain compatible when the supplied fields match one enrolment. Multiple matches return HTTP 409 and missing enrolments return HTTP 404. Both prediction responses also identify the resolved `code_module`.
+
+The retained cohort represents 27,522 historical enrolments and 24,832 distinct anonymized learner IDs. Overview displays the historical Fail/Withdrawn share (12,143/27,522) and subgroup numerator and denominator pairs. Comparison bars share a scale only within each measure. Course submissions and scores show their available enrolment counts. Module mean score uses JSON `null` when no score is defined. The restricted cohort UI has no bulk download control. The drawer shows the two model scores first, their separate criteria, recorded academic evidence, and labelled review cues. Independent CN diagnostic navigation preserves an active session.
 
 ## OULAD and experimental design
 
@@ -56,7 +58,23 @@ In the table's row order, the independently reproduced confusion counts `(TN, FP
 
 The baseline using the training majority class predicts Pass/Distinction for every 2014J enrolment. It has 5,456 correct out of 9,211, or **59.2335% accuracy** and **50% balanced accuracy**. The **12,143/27,522** retained Fail/Withdrawn outcomes measure historical prevalence only. The Phase 1 audit independently reproduced the seven rows above using the saved artifacts and confirmed that the chronological holdout is not student-disjoint. [Research refinement register](RESEARCH_REFINEMENT_REGISTER.md)
 
-The two trained scores are displayed as percentages with their own criteria. Independent probability calibration, subgroup validity, and external validation on VTU students remain unestablished. The historical outcome and day-28 heuristic cues are identified separately. The what-if simulator uses seven rules and a logistic link anchored to the historical OULAD base rate. Its legacy `studied_credits` request field is accepted and inert. The simulator's API retains `risk_probability` for compatibility and identifies its output as `illustrative_rule_based`.
+The two trained scores are displayed as percentages with their own criteria. Independent probability calibration, subgroup validity, and external validation on VTU students remain unestablished. The historical outcome and day-28 heuristic cues are identified separately.
+
+### Simulator scoring and interpretation
+
+The seven hypothetical inputs adjust a fixed illustrative log-odds intercept of −0.237. The logistic transform maps the sum to a score out of 100, rounded to one decimal. Rule bands use boundaries 25, 45, and 70. These values do not establish calibration, intervention effects or prediction sufficiency for either trained model. The legacy `studied_credits` input remains accepted and inert. The API retains `risk_probability` for compatibility, identifies the method as `illustrative_rule_based`, and returns the intercept, total, and per-input contributions.
+
+| Input | Adjustment applied by the backend |
+|---|---|
+| VLE clicks | +1.35 below 80, +0.65 from 80 through 249, −0.25 from 250 through 600, −0.95 above 600 |
+| VLE-active days | +0.85 below 5, −0.70 above 14, zero otherwise. The simulator's 0–28 range is a simplified scenario control. |
+| Days since last record | +1.10 above 14, −0.50 at or below 2, zero otherwise |
+| Share of due work submitted | +1.40 below 50%, −0.80 at 100%, zero otherwise |
+| Mean recorded score | +1.20 below 40, +0.50 from 40 to below 55, −0.90 at or above 75, zero otherwise |
+| Share of non-banked qualifying submissions late | +0.75 multiplied by the share on a 0–1 scale |
+| Prior attempts | +0.45 per attempt |
+
+Unavailable recency and assessment inputs are skipped. A recorded zero still goes through its rule. Invalid ranges or combinations return HTTP 422, including clicks below the stated active-day count and a supplied grade or late share without a qualifying submission. Recommendations are static support suggestions, with an explicit route into the independent CN diagnostic and guided-learning workflow.
 
 ## Knowledge tracing and coaching
 

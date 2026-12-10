@@ -192,13 +192,13 @@ load_data()
 
 class SimulationInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
-    vle_clicks_total: float = 300.0
-    vle_active_days: float = 10.0
-    vle_days_since_last_activity: float = 3.0
-    assessment_submission_rate: float = 1.0
-    mean_score: float = 65.0
-    late_submission_rate: float = 0.0
-    num_of_prev_attempts: int = 0
+    vle_clicks_total: float = Field(300.0, ge=0)
+    vle_active_days: float = Field(10.0, ge=0, le=28, multiple_of=1)
+    vle_days_since_last_activity: float | None = Field(3.0, ge=0, multiple_of=1)
+    assessment_submission_rate: float | None = Field(1.0, ge=0, le=1)
+    mean_score: float | None = Field(65.0, ge=0, le=100)
+    late_submission_rate: float | None = Field(0.0, ge=0, le=1)
+    num_of_prev_attempts: int = Field(0, ge=0, le=1000)
     studied_credits: int = Field(default=60, description="Legacy input accepted for compatibility. The simulator does not use it.")
 class RAGQuestionInput(BaseModel):
     question: str = Field(max_length=2000)
@@ -326,7 +326,7 @@ def get_overview():
             "at_risk": risk_cnt,
             "risk_rate": round((risk_cnt / count) * 100, 1),
             "safe_count": count - risk_cnt,
-            "avg_score": round(float(group["mean_score"].dropna().mean()), 1) if not group["mean_score"].dropna().empty else 0,
+            "avg_score": round(float(group["mean_score"].mean()), 1) if group["mean_score"].notna().any() else None,
             "avg_clicks": round(float(group["vle_clicks_total"].mean()), 1)
         })
 
@@ -350,36 +350,25 @@ def get_overview():
         "VLE Engagement & Velocity": len(groups.get("vle", [])),
     }
 
-    # Comparative Averages (Safe vs At-Risk)
-    safe_df = df[df["target_at_risk"] == 0]
-    risk_df = df[df["target_at_risk"] == 1]
-
-    comparative = {
-        "vle_clicks_total": {
-            "safe": round(float(safe_df["vle_clicks_total"].mean()), 1),
-            "risk": round(float(risk_df["vle_clicks_total"].mean()), 1)
-        },
-        "vle_active_days": {
-            "safe": round(float(safe_df["vle_active_days"].mean()), 1),
-            "risk": round(float(risk_df["vle_active_days"].mean()), 1)
-        },
-        "mean_score": {
-            "safe": round(float(safe_df["mean_score"].dropna().mean()), 1),
-            "risk": round(float(risk_df["mean_score"].dropna().mean()), 1)
-        },
-        "submission_rate": {
-            "safe": round(float(safe_df["assessment_submission_rate"].mean()) * 100, 1),
-            "risk": round(float(risk_df["assessment_submission_rate"].mean()) * 100, 1)
-        },
-        "days_since_activity": {
-            "safe": round(float(safe_df["vle_days_since_last_activity"].dropna().mean()), 1),
-            "risk": round(float(risk_df["vle_days_since_last_activity"].dropna().mean()), 1)
-        },
-        "late_submission_rate": {
-            "safe": round(float(safe_df["late_submission_rate"].dropna().mean()) * 100, 1),
-            "risk": round(float(risk_df["late_submission_rate"].dropna().mean()) * 100, 1)
-        }
+    # Means use defined enrolment-level values for each historical outcome group.
+    groups_by_outcome = {"safe": df[df["target_at_risk"] == 0], "risk": df[df["target_at_risk"] == 1]}
+    measures = {
+        "vle_clicks_total": ("vle_clicks_total", 1),
+        "vle_active_days": ("vle_active_days", 1),
+        "mean_score": ("mean_score", 1),
+        "submission_rate": ("assessment_submission_rate", 100),
+        "days_since_activity": ("vle_days_since_last_activity", 1),
+        "late_submission_rate": ("late_submission_rate", 100),
     }
+    comparative = {}
+    comparative_denominators = {}
+    for key, (column, scale) in measures.items():
+        defined = {group: frame[column].dropna() for group, frame in groups_by_outcome.items()}
+        comparative[key] = {
+            group: round(float(values.mean()) * scale, 1) if len(values) else None
+            for group, values in defined.items()
+        }
+        comparative_denominators[key] = {group: len(values) for group, values in defined.items()}
 
     # Demographics risk rates
     demo_gender = []
@@ -395,6 +384,7 @@ def get_overview():
         demo_education.append({
             "category": edu,
             "total": len(grp),
+            "at_risk": int(grp["target_at_risk"].sum()),
             "risk_rate": round(float(grp["target_at_risk"].mean()) * 100, 1)
         })
     demo_education.sort(key=lambda x: x["risk_rate"], reverse=True)
@@ -409,6 +399,7 @@ def get_overview():
 
     return {
         "total_enrolments": total_enrolments,
+        "unique_learners": int(df["id_student"].nunique()),
         "at_risk_count": at_risk_count,
         "on_track_count": total_enrolments - at_risk_count,
         "at_risk_prevalence": at_risk_prevalence,
@@ -417,6 +408,7 @@ def get_overview():
         "presentation_stats": presentation_stats,
         "feature_families": feature_families,
         "comparative": comparative,
+        "comparative_denominators": comparative_denominators,
         "demographics": {
             "gender": demo_gender,
             "education": demo_education,
@@ -459,25 +451,29 @@ def get_students(
 
     # Sorting
     ascending = (sort_dir.lower() == "asc")
-    if sort_by in COHORT_SORT_FIELDS:
-        sub = sub.sort_values(by=sort_by, ascending=ascending, na_position="last")
+    sort_by = sort_by if sort_by in COHORT_SORT_FIELDS else "id_student"
+    tie_breakers = [key for key in ("id_student", "code_module", "code_presentation") if key != sort_by]
+    sub = sub.sort_values(by=[sort_by, *tie_breakers], ascending=[ascending, *([True] * len(tie_breakers))],
+                          na_position="last")
 
     total_count = len(sub)
     total_pages = max(1, (total_count + limit - 1) // limit)
+    page = min(page, total_pages)
     offset = (page - 1) * limit
     page_df = sub.iloc[offset:offset + limit]
 
     columns_to_return = [
         "id_student", "code_module", "code_presentation", "gender", "highest_education",
         "mean_score", "vle_clicks_total", "vle_active_days", "assessment_submission_rate",
-        "n_late_submissions", "vle_days_since_last_activity", "final_result", "target_at_risk"
+        "n_late_submissions", "vle_days_since_last_activity", "final_result", "target_at_risk",
+        "n_assessments_due", "n_assessments_submitted",
     ]
 
     records = []
     for _, row in page_df.iterrows():
         rec = {}
         for col in columns_to_return:
-            val = row[col]
+            val = row.get(col)
             if pd.isna(val):
                 rec[col] = None
             elif isinstance(val, (np.integer, int)):
@@ -526,7 +522,8 @@ COHORT_SORT_FIELDS = frozenset({
 STUDENT_DETAIL_FIELDS = (
     "id_student", "code_module", "code_presentation", "gender", "age_band",
     "highest_education", "imd_band", "studied_credits", "num_of_prev_attempts",
-    "registration_days_before_start", "n_assessments_due", "n_assessments_graded",
+    "registration_days_before_start", "n_assessments_due", "n_assessments_graded", "n_assessments_submitted",
+    "n_assessments_unsubmitted",
     "assessment_submission_rate", "mean_score", "n_late_submissions", "vle_clicks_total",
     "vle_active_days", "vle_days_since_last_activity", "vle_clicks_precourse",
     "vle_clicks_forum", "vle_clicks_content", "final_result", "target_at_risk",
@@ -566,14 +563,14 @@ def get_student_detail(
     clicks = data_dict.get("vle_clicks_total") or 0
     days_inactive = data_dict.get("vle_days_since_last_activity")
     if clicks < 100:
-        drivers.append({"factor": "Critically Low VLE Engagement", "impact": "High", "detail": f"Only {clicks} clicks recorded up to Day 28 (cohort average is ~390)"})
+        drivers.append({"factor": "Below the low-click cue", "impact": "High", "detail": f"{clicks} recorded clicks through day 28. This rule flags counts below 100."})
     elif clicks > 450:
-        protective.append({"factor": "Strong VLE Engagement", "detail": f"{clicks} total clicks (top tier for Day 28)"})
+        protective.append({"factor": "Above the high-click cue", "detail": f"{clicks} recorded clicks through day 28. This rule uses a boundary above 450."})
 
     if days_inactive is not None and days_inactive > 14:
-        drivers.append({"factor": "Extended Study Disengagement", "impact": "High", "detail": f"No learning activity for {days_inactive} days prior to cutoff"})
+        drivers.append({"factor": "No recent VLE record", "impact": "High", "detail": f"Last VLE record is {days_inactive} days before cutoff."})
     elif days_inactive is not None and days_inactive <= 3:
-        protective.append({"factor": "Recent Active Presence", "detail": f"Active within the last {days_inactive} days"})
+        protective.append({"factor": "Recent VLE record", "detail": f"Last VLE record is {days_inactive} days before cutoff."})
 
     # Assessment checks
     sub_rate = data_dict.get("assessment_submission_rate")
@@ -583,10 +580,10 @@ def get_student_detail(
 
     if n_due > 0:
         if sub_rate is not None and sub_rate < 1.0:
-            drivers.append({"factor": "Missed Mandatory Assessment", "impact": "Critical", "detail": f"Only completed {sub_rate * 100:.0f}% of due assessments"})
+            drivers.append({"factor": "Due work without a qualifying submission", "impact": "Critical", "detail": f"{sub_rate * 100:.0f}% of due assessments had a qualifying submission."})
         if mean_sc is not None:
             if mean_sc < 50:
-                drivers.append({"factor": "Failing Early Assessment Score", "impact": "High", "detail": f"Mean score is {mean_sc:.1f} / 100 (pass threshold is 40)"})
+                drivers.append({"factor": "Below the coursework review cue", "impact": "High", "detail": f"Mean recorded score is {mean_sc:.1f}/100. The application review cue is below 50."})
             elif mean_sc >= 75:
                 protective.append({"factor": "High Early Graded Score", "detail": f"Strong score of {mean_sc:.1f} on initial coursework"})
         if late_cnt > 0:
@@ -595,14 +592,14 @@ def get_student_detail(
     # Prior attempts
     prev_att = data_dict.get("num_of_prev_attempts") or 0
     if prev_att > 0:
-        drivers.append({"factor": "Repeat Enrolment History", "impact": "Medium", "detail": f"{prev_att} previous unsuccessful attempt(s) on this course"})
+        drivers.append({"factor": "Prior enrolment attempts", "impact": "Medium", "detail": f"{prev_att} previous attempt(s) recorded for this module."})
 
     
     # Archetype classification & Socratic Coach Blueprint
     # Decisions use day-28 information, not the eventual outcome.
     
     if clicks < 60 and (sub_rate is None or sub_rate < 0.5):
-        archetype = "Disengaged Inactive (Ghosting Risk)"
+        archetype = "Limited recorded VLE activity"
         coaching_strategy = "Re-engagement & Barrier Identification"
         intervention_action = (
             "Contact the student to identify access, personal or workload "
@@ -628,8 +625,8 @@ def get_student_detail(
             "difficult, and what support would help you complete them?"
         )
     
-    elif mean_sc is not None and mean_sc < 55:
-        archetype = "Academic Struggler (Concept Gap)"
+    elif mean_sc is not None and mean_sc < 50:
+        archetype = "Coursework review cue"
         coaching_strategy = "Targeted Socratic Scaffolding & Formative Remediation"
         intervention_action = (
             "Identify foundational concept gaps and provide a diagnostic "
@@ -652,7 +649,7 @@ def get_student_detail(
         )
     
     else:
-        archetype = "Engaged Learner ? Monitor Progress"
+        archetype = "Routine check-in cue"
         coaching_strategy = "Positive Reinforcement & Advanced Challenge"
         intervention_action = (
             "Maintain regular monitoring and provide optional enrichment "
@@ -669,6 +666,7 @@ def get_student_detail(
         "student": data_dict,
         "risk_profile": {
             "is_at_risk": is_at_risk,
+            "cue_method": "application_rules",
             "final_outcome": data_dict.get("final_result"),
             "risk_drivers": drivers,
             "protective_factors": protective,
@@ -904,90 +902,92 @@ def predict_lstm_student(
         )
     }
 
+SIMULATOR_BASE_LOG_ODDS = -0.237
+
+# Ordered branches preserve the original rule scale, including exact boundaries.
+SIMULATOR_RULES = (
+    ("vle_clicks_total", "Recorded VLE clicks", 1, "clicks",
+     ((lambda v: v < 80, 1.35), (lambda v: v < 250, 0.65), (lambda v: v > 600, -0.95), (lambda v: True, -0.25))),
+    ("vle_active_days", "Recorded VLE days", 1, "days",
+     ((lambda v: v < 5, 0.85), (lambda v: v > 14, -0.70))),
+    ("vle_days_since_last_activity", "Days since last VLE record", 1, "days",
+     ((lambda v: v > 14, 1.10), (lambda v: v <= 2, -0.50))),
+    ("assessment_submission_rate", "Due work submitted", 100, "%",
+     ((lambda v: v < 0.5, 1.40), (lambda v: v >= 1, -0.80))),
+    ("mean_score", "Mean recorded coursework score", 1, "/ 100",
+     ((lambda v: v < 40, 1.20), (lambda v: v < 55, 0.50), (lambda v: v >= 75, -0.90))),
+    ("late_submission_rate", "Non-banked submissions late", 100, "%", 0.75),
+    ("num_of_prev_attempts", "Prior attempts", 1, "", 0.45),
+)
+
+
+def simulator_contributions(inp: SimulationInput):
+    rows = []
+    for field, label, scale, unit, rule in SIMULATOR_RULES:
+        value = getattr(inp, field)
+        if value is None:
+            points = None
+        elif isinstance(rule, float):
+            points = value * rule
+        else:
+            points = next((adjustment for matches, adjustment in rule if matches(value)), 0.0)
+        rows.append({
+            "input": field, "label": label, "value": value, "display_scale": scale,
+            "unit": unit, "log_odds_contribution": points,
+        })
+    return rows
+
+
 @app.post("/api/simulate")
 def simulate_risk(inp: SimulationInput):
-    # Illustrative rules anchored to the OULAD cohort base rate.
-    log_odds = -0.237
+    issues = []
+    if (inp.vle_clicks_total == 0) != (inp.vle_active_days == 0) or inp.vle_clicks_total < inp.vle_active_days:
+        issues.append("Recorded days need at least one click each. Set both inputs to zero for no records.")
+    if inp.vle_active_days == 0 and inp.vle_days_since_last_activity is not None:
+        issues.append("Days since activity is undefined when no VLE days were recorded.")
+    if inp.assessment_submission_rate in (None, 0) and (
+        inp.mean_score is not None or inp.late_submission_rate is not None
+    ):
+        issues.append("Select unavailable for score and lateness when no qualifying submission is specified.")
+    if issues:
+        raise HTTPException(status_code=422, detail=" ".join(issues))
 
-    # VLE clicks effect (strong negative)
-    # Average clicks is ~390. Below 100 increases risk significantly, above 500 reduces risk.
-    if inp.vle_clicks_total < 80:
-        log_odds += 1.35
-    elif inp.vle_clicks_total < 250:
-        log_odds += 0.65
-    elif inp.vle_clicks_total > 600:
-        log_odds -= 0.95
+    contributions = simulator_contributions(inp)
+    log_odds = SIMULATOR_BASE_LOG_ODDS
+    for entry in contributions:
+        if entry["log_odds_contribution"] is not None:
+            log_odds += entry["log_odds_contribution"]
+    score = round(float(1.0 / (1.0 + np.exp(-log_odds))) * 100, 1)
+
+    if score >= RISK_TIER_BOUNDARIES["critical"]:
+        tier, badge_color = "Critical Risk", "red"
+        advice = "For a scenario in this rule band, consider a timely check-in and ask which barriers need attention."
+    elif score >= RISK_TIER_BOUNDARIES["elevated"]:
+        tier, badge_color = "Elevated Risk", "amber"
+        advice = "Review the supplied evidence and consider a check-in about access, deadlines or coursework."
+    elif score >= RISK_TIER_BOUNDARIES["moderate"]:
+        tier, badge_color = "Moderate Risk", "blue"
+        advice = "Consider a routine check-in and agree what evidence would make the next review more useful."
     else:
-        log_odds -= 0.25
-
-    # Active days
-    if inp.vle_active_days < 5:
-        log_odds += 0.85
-    elif inp.vle_active_days > 14:
-        log_odds -= 0.70
-
-    # Inactivity recency
-    if inp.vle_days_since_last_activity > 14:
-        log_odds += 1.10
-    elif inp.vle_days_since_last_activity <= 2:
-        log_odds -= 0.50
-
-    # Assessment submission rate
-    if inp.assessment_submission_rate < 0.5:
-        log_odds += 1.40
-    elif inp.assessment_submission_rate >= 1.0:
-        log_odds -= 0.80
-
-    # Mean score
-    if inp.mean_score < 40:
-        log_odds += 1.20
-    elif inp.mean_score < 55:
-        log_odds += 0.50
-    elif inp.mean_score >= 75:
-        log_odds -= 0.90
-
-    # Late submission
-    if inp.late_submission_rate > 0:
-        log_odds += (inp.late_submission_rate * 0.75)
-
-    # Previous attempts
-    if inp.num_of_prev_attempts > 0:
-        log_odds += (inp.num_of_prev_attempts * 0.45)
-
-    # Convert log odds to probability
-    prob = 1.0 / (1.0 + np.exp(-log_odds))
-    prob_pct = round(float(prob) * 100, 1)
-
-    if prob_pct >= RISK_TIER_BOUNDARIES["critical"]:
-        tier = "Critical Risk"
-        badge_color = "red"
-        advice = "These inputs trigger the highest illustrative risk tier. Consider a prompt tutor check-in."
-    elif prob_pct >= RISK_TIER_BOUNDARIES["elevated"]:
-        tier = "Elevated Risk"
-        badge_color = "amber"
-        advice = "Student is showing warning signs in coursework pacing or study frequency. Recommend automated tutor nudge."
-    elif prob_pct >= RISK_TIER_BOUNDARIES["moderate"]:
-        tier = "Moderate Risk"
-        badge_color = "blue"
-        advice = "Student is generally keeping up but monitoring is recommended around upcoming assignment deadlines."
-    else:
-        tier = "Low Risk (On Track)"
-        badge_color = "emerald"
-        advice = "Student demonstrates strong study habits, regular platform engagement, and solid early assessment scores."
-
+        tier, badge_color = "Low Risk (On Track)", "emerald"
+        advice = "Keep support available and agree when to review new evidence."
     return {
-        "risk_probability": prob_pct,
+        "risk_probability": score,
         "risk_tier": tier,
         "estimate_type": "illustrative_rule_based",
         "badge_color": badge_color,
         "advisory_recommendation": advice,
+        "baseline_log_odds": SIMULATOR_BASE_LOG_ODDS,
+        "total_log_odds": log_odds,
+        "contributions": contributions,
         "key_factors": [
-            {"factor": "VLE Clicks Input", "value": f"{inp.vle_clicks_total:.0f} clicks"},
-            {"factor": "Active Study Days", "value": f"{inp.vle_active_days:.0f} of 28 days"},
-            {"factor": "Days Since Last Login", "value": f"{inp.vle_days_since_last_activity:.0f} days ago"},
-            {"factor": "Assessment Completion", "value": f"{inp.assessment_submission_rate * 100:.0f}% submitted"},
-            {"factor": "Coursework Score", "value": f"{inp.mean_score:.1f} / 100"}
-        ]
+            {"factor": row["label"], "value": (
+                f'{row["value"] * row["display_scale"]:g} {row["unit"]}'.strip()
+                if row["value"] is not None else "Unavailable"
+            )}
+            for row in contributions
+        ],
+        "outreach_draft": "Would a short check-in be useful? We can review what is going well, any barriers you would like to discuss, and one next step.",
     }
 
 # Mount static figures

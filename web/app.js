@@ -9,8 +9,6 @@ const CN_EXPIRED_MESSAGE = 'This diagnostic session expired or is unavailable. S
 // State management
 const state = {
   activeTab: 'overview',
-  overviewData: null,
-  charts: {},
   studentsPage: 1,
   studentsLimit: 25,
   filters: {
@@ -85,6 +83,7 @@ function initNavigation() {
           const studentFilterInput = document.getElementById('filter-search-id');
           if (studentFilterInput) {
             studentFilterInput.value = query;
+            clearTimeout(state.searchDebounceTimer);
             state.filters.search = query;
             state.studentsPage = 1;
             loadStudents();
@@ -112,254 +111,106 @@ function switchTab(tabId) {
     p.classList.toggle('active', p.id === `panel-${tabId}`);
   });
 
-  // Re-trigger layout adjustments for charts if needed
-  if (tabId === 'overview' && state.overviewData) {
-    Object.values(state.charts).forEach(c => c && c.resize && c.resize());
-  }
 }
 
 /* ==========================================================================
    Tab 1: Overview & Analytics
    ========================================================================== */
-async function initOverview() {
-  try {
-    const res = await fetch(`${API_BASE}/api/overview`);
-    if (!res.ok) throw new Error('Failed to load overview data');
-    const data = await res.json();
-    state.overviewData = data;
+function safeText(value) {
+  return String(value ?? 'Unavailable').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
 
+function displayNumber(value, digits = 0) {
+  return Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: digits }) : 'Unavailable';
+}
+
+async function initOverview() {
+  const status = document.getElementById('overview-status');
+  const content = document.getElementById('overview-results');
+  const retry = document.getElementById('overview-retry');
+  retry.onclick = initOverview;
+  retry.hidden = true;
+  content.hidden = true;
+  status.textContent = 'Loading cohort statistics…';
+  try {
+    const res = await fetch(API_BASE + '/api/overview');
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    if (!data.total_enrolments) {
+      status.textContent = 'No historical enrolments are available.';
+      retry.hidden = false;
+      return;
+    }
     renderOverviewKPIs(data);
-    renderComparativeGrid(data.comparative);
+    renderComparativeGrid(data.comparative, data.comparative_denominators);
     renderCharts(data);
-  } catch (err) {
-    console.error('Error initializing overview:', err);
+    content.hidden = false;
+    status.textContent = '';
+  } catch {
+    status.textContent = 'Cohort statistics are unavailable. Try again.';
+    retry.hidden = false;
   }
 }
 
 function renderOverviewKPIs(data) {
-  const totalElem = document.getElementById('val-total-enrolments');
-  const riskRateElem = document.getElementById('val-at-risk-rate');
-  const riskCountElem = document.getElementById('val-at-risk-count');
-  const onTrackRateElem = document.getElementById('val-on-track-rate');
-  const onTrackCountElem = document.getElementById('val-on-track-count');
-
-  if (totalElem) totalElem.textContent = data.total_enrolments.toLocaleString();
-  if (riskRateElem) riskRateElem.textContent = `${data.at_risk_prevalence}%`;
-  if (riskCountElem) {
-    riskCountElem.textContent = `${data.at_risk_count.toLocaleString()} enrolments (Fail: ${data.outcomes.Fail?.toLocaleString()} + Withdrawn: ${data.outcomes.Withdrawn?.toLocaleString()})`;
-  }
-  if (onTrackRateElem) {
-    const onTrackRate = (100 - data.at_risk_prevalence).toFixed(1);
-    onTrackRateElem.textContent = `${onTrackRate}%`;
-  }
-  if (onTrackCountElem) {
-    onTrackCountElem.textContent = `${data.on_track_count.toLocaleString()} enrolments (Pass: ${data.outcomes.Pass?.toLocaleString()} + Distinction: ${data.outcomes.Distinction?.toLocaleString()})`;
-  }
+  const set = (id, value) => { document.getElementById(id).textContent = value; };
+  set('val-total-enrolments', displayNumber(data.total_enrolments));
+  set('val-unique-learners', displayNumber(data.unique_learners));
+  set('val-at-risk-rate', displayNumber(data.at_risk_prevalence, 2) + '%');
+  set('val-at-risk-count', displayNumber(data.at_risk_count) + ' of ' + displayNumber(data.total_enrolments) + ' enrolments');
 }
 
-function renderComparativeGrid(comp) {
-  const container = document.getElementById('comparative-metrics-grid');
-  if (!container || !comp) return;
+function metricBar(value, max) {
+  return Number.isFinite(value) && max > 0
+    ? '<progress class="research-bar" aria-hidden="true" value="' + value + '" max="' + max + '"></progress>'
+    : '';
+}
 
+function renderComparativeGrid(comp = {}, denominators = {}) {
   const metrics = [
-    { label: 'Avg VLE Clicks', key: 'vle_clicks_total', unit: '' },
-    { label: 'Mean Recorded VLE Days', key: 'vle_active_days', unit: ' days' },
-    { label: 'Mean Recorded Score', key: 'mean_score', unit: ' / 100' },
-    { label: 'Mean Submission Rate', key: 'submission_rate', unit: '%' },
-    { label: 'Mean Days Since VLE Record', key: 'days_since_activity', unit: ' days' },
-    { label: 'Mean Late Submission Rate', key: 'late_submission_rate', unit: '%' }
+    ['vle_clicks_total', 'Mean recorded VLE clicks', ' clicks'],
+    ['vle_active_days', 'Mean recorded VLE days', ' days'],
+    ['mean_score', 'Mean recorded coursework score', ' / 100', 100],
+    ['submission_rate', 'Mean submission rate', '%', 100],
+    ['days_since_activity', 'Mean days since last VLE record', ' days'],
+    ['late_submission_rate', 'Mean late submission rate', '%', 100]
   ];
-
-  container.innerHTML = metrics.map(m => {
-    const val = comp[m.key] || { safe: 0, risk: 0 };
-    return `
-      <div class="comp-metric-box">
-        <span class="comp-metric-label">${m.label}</span>
-        <div class="comp-metric-bars">
-          <div class="comp-bar-row">
-            <span class="comp-bar-tag safe">Safe</span>
-            <span class="comp-bar-val safe-color">${val.safe}${m.unit}</span>
-          </div>
-          <div class="comp-bar-row">
-            <span class="comp-bar-tag risk">At-Risk</span>
-            <span class="comp-bar-val risk-color">${val.risk}${m.unit}</span>
-          </div>
-        </div>
-      </div>
-    `;
+  document.getElementById('comparative-metrics-grid').innerHTML = metrics.map(([key, label, unit, fixedMax]) => {
+    const vals = comp[key] || {};
+    const max = fixedMax || Math.max(1, ...Object.values(vals).filter(Number.isFinite).map(Math.ceil));
+    const lines = [['safe', 'Pass / Distinction'], ['risk', 'Fail / Withdrawn']].map(([group, title]) => {
+      const value = vals[group];
+      return '<div class="research-metric-row"><span>' + title + '</span><strong>' +
+        (Number.isFinite(value) ? displayNumber(value, 1) + unit : 'Unavailable') +
+        '</strong><small>n = ' + displayNumber(denominators[key]?.[group]) + '</small>' + metricBar(value, max) + '</div>';
+    }).join('');
+    return '<section class="research-metric"><h3>' + label + '</h3>' + lines +
+      '<small class="research-scale">Scale: 0–' + displayNumber(max) + unit + '</small></section>';
   }).join('');
 }
 
+function renderRateTable(id, rows) {
+  document.getElementById(id).innerHTML = rows.length ? rows.map(({ label, numerator, total, rate }) =>
+    '<tr><th scope="row">' + safeText(label) + '</th><td>' + displayNumber(numerator) +
+    ' / ' + displayNumber(total) + '</td><td><div class="research-rate">' +
+    (Number.isFinite(rate) ? displayNumber(rate, 1) + '%' : 'Unavailable') +
+    metricBar(rate, 100) + '</div></td></tr>'
+  ).join('') : '<tr><td colspan="3">No data available.</td></tr>';
+}
+
 function renderCharts(data) {
-  Chart.defaults.animation = false;
-  const theme = getComputedStyle(document.documentElement);
-  const tone = token => theme.getPropertyValue(token).trim();
-  const chartText = tone("--text-muted");
-  const chartGrid = tone("--border-glass");
-  // Chart 1: Outcomes Donut
-  const ctxOutcomes = document.getElementById('chart-outcomes');
-  if (ctxOutcomes) {
-    const outcomes = data.outcomes || {};
-    state.charts.outcomes = new Chart(ctxOutcomes, {
-      type: 'doughnut',
-      data: {
-        labels: ['Pass', 'Fail', 'Withdrawn', 'Distinction'],
-        datasets: [{
-          data: [
-            outcomes.Pass || 0,
-            outcomes.Fail || 0,
-            outcomes.Withdrawn || 0,
-            outcomes.Distinction || 0
-          ],
-          backgroundColor: [tone("--accent-emerald"), tone("--accent-rose"), tone("--accent-amber"), tone("--brand-blue")],
-          borderColor: tone("--bg-card"),
-          borderWidth: 2,
-          hoverOffset: 6
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            position: 'bottom',
-            labels: { color: chartText, font: { family: 'Plus Jakarta Sans', size: 12 } }
-          }
-        },
-        cutout: '68%'
-      }
-    });
-  }
-
-  // Chart 2: Module Risk Rate
-  const ctxModules = document.getElementById('chart-modules');
-  if (ctxModules) {
-    const mods = data.module_stats || [];
-    state.charts.modules = new Chart(ctxModules, {
-      type: 'bar',
-      data: {
-        labels: mods.map(m => `Mod ${m.module}`),
-        datasets: [{
-          label: 'Risk Rate (%)',
-          data: mods.map(m => m.risk_rate),
-          backgroundColor: mods.map(m => m.risk_rate > 50 ? tone("--accent-rose") : tone("--brand-blue")),
-          borderRadius: 6
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-          y: {
-            beginAtZero: true,
-            max: 70,
-            grid: { color: chartGrid },
-            ticks: { color: chartText, callback: val => `${val}%` }
-          },
-          x: {
-            grid: { display: false },
-            ticks: { color: chartText }
-          }
-        },
-        plugins: {
-          legend: { display: false }
-        }
-      }
-    });
-  }
-
-  // Chart 3: Education Level Risk
-  const ctxEdu = document.getElementById('chart-education');
-  if (ctxEdu) {
-    const edu = data.demographics?.education || [];
-    state.charts.education = new Chart(ctxEdu, {
-      type: 'bar',
-      data: {
-        labels: edu.map(e => e.category),
-        datasets: [{
-          label: 'At-Risk Rate (%)',
-          data: edu.map(e => e.risk_rate),
-          backgroundColor: tone("--brand-blue"),
-          borderRadius: 6
-        }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-          x: {
-            beginAtZero: true,
-            max: 70,
-            grid: { color: chartGrid },
-            ticks: { color: chartText, callback: val => `${val}%` }
-          },
-          y: {
-            grid: { display: false },
-            ticks: { color: chartText }
-          }
-        },
-        plugins: {
-          legend: { display: false }
-        }
-      }
-    });
-  }
-
-  // Chart 4: VLE Engagement comparison
-  const ctxEng = document.getElementById('chart-engagement');
-  if (ctxEng) {
-    const comp = data.comparative || {};
-    state.charts.engagement = new Chart(ctxEng, {
-      type: 'bar',
-      data: {
-        labels: ['Total Clicks', 'Active Days ? 20', 'Submission %'],
-        datasets: [
-          {
-            label: 'Safe Cohort',
-            data: [
-              comp.vle_clicks_total?.safe || 0,
-              (comp.vle_active_days?.safe || 0) * 20,
-              comp.submission_rate?.safe || 0
-            ],
-            backgroundColor: tone("--accent-emerald"),
-            borderRadius: 6
-          },
-          {
-            label: 'At-Risk Cohort',
-            data: [
-              comp.vle_clicks_total?.risk || 0,
-              (comp.vle_active_days?.risk || 0) * 20,
-              comp.submission_rate?.risk || 0
-            ],
-            backgroundColor: tone("--accent-rose"),
-            borderRadius: 6
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-          y: {
-            beginAtZero: true,
-            grid: { color: chartGrid },
-            ticks: { color: chartText }
-          },
-          x: {
-            grid: { display: false },
-            ticks: { color: chartText }
-          }
-        },
-        plugins: {
-          legend: {
-            position: 'top',
-            labels: { color: chartText }
-          }
-        }
-      }
-    });
-  }
+  renderRateTable('chart-outcomes', ['Pass', 'Distinction', 'Fail', 'Withdrawn'].map(label => {
+    const count = data.outcomes[label] ?? 0;
+    return { label, numerator: count, total: data.total_enrolments, rate: 100 * count / data.total_enrolments };
+  }));
+  renderRateTable('chart-modules', data.module_stats.map(row => ({
+    label: row.module, numerator: row.at_risk, total: row.total, rate: row.risk_rate
+  })));
+  renderRateTable('chart-education', data.demographics.education.map(row => ({
+    label: row.category, numerator: row.at_risk, total: row.total, rate: row.risk_rate
+  })));
 }
 
 /* ==========================================================================
@@ -371,6 +222,7 @@ function initStudentsCohort() {
   const presSelect = document.getElementById('filter-presentation');
   const riskSelect = document.getElementById('filter-risk');
   const sortSelect = document.getElementById('filter-sort');
+  const sortDirection = document.getElementById('filter-sort-direction');
   const applyBtn = document.getElementById('btn-apply-filters');
   const resetBtn = document.getElementById('btn-reset-filters');
   const prevBtn = document.getElementById('btn-prev-page');
@@ -379,6 +231,8 @@ function initStudentsCohort() {
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       clearTimeout(state.searchDebounceTimer);
+      cohortRequest?.abort();
+      setCohortPending();
       state.searchDebounceTimer = setTimeout(() => {
         state.filters.search = e.target.value.trim();
         state.studentsPage = 1;
@@ -389,10 +243,13 @@ function initStudentsCohort() {
 
   if (applyBtn) {
     applyBtn.addEventListener('click', () => {
+      clearTimeout(state.searchDebounceTimer);
+      state.filters.search = searchInput.value.trim();
       state.filters.module = moduleSelect.value;
       state.filters.presentation = presSelect.value;
       state.filters.risk = riskSelect.value;
       state.filters.sortBy = sortSelect.value;
+      state.filters.sortDir = sortDirection.value;
       state.studentsPage = 1;
       loadStudents();
     });
@@ -400,11 +257,13 @@ function initStudentsCohort() {
 
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
+      clearTimeout(state.searchDebounceTimer);
       searchInput.value = '';
       moduleSelect.value = 'all';
       presSelect.value = 'all';
       riskSelect.value = 'all';
       sortSelect.value = 'id_student';
+      sortDirection.value = 'asc';
       state.filters = {
         search: '',
         module: 'all',
@@ -438,16 +297,30 @@ function initStudentsCohort() {
   loadStudents();
 }
 
+let cohortRequest;
+
+function setCohortPending() {
+  document.getElementById('pagination-info-text').textContent = 'Loading enrolments…';
+  document.getElementById('page-indicator').textContent = '';
+  document.getElementById('students-table-body').innerHTML = '<tr><td colspan="11">Loading enrolments…</td></tr>';
+  document.getElementById('btn-prev-page').disabled = true;
+  document.getElementById('btn-next-page').disabled = true;
+  document.getElementById('btn-retry-cohort').hidden = true;
+}
+
 async function loadStudents() {
+  cohortRequest?.abort();
+  cohortRequest = new AbortController();
+  const { signal } = cohortRequest;
   const tbody = document.getElementById('students-table-body');
   const pageIndicator = document.getElementById('page-indicator');
   const paginationInfo = document.getElementById('pagination-info-text');
   const prevBtn = document.getElementById('btn-prev-page');
   const nextBtn = document.getElementById('btn-next-page');
 
-  if (tbody) {
-    tbody.innerHTML = `<tr><td colspan="11" class="loading-cell">Loading student cohort records...</td></tr>`;
-  }
+  const retry = document.getElementById('btn-retry-cohort');
+  retry.onclick = loadStudents;
+  setCohortPending();
 
   try {
     const params = new URLSearchParams({
@@ -464,31 +337,44 @@ async function loadStudents() {
       params.append('search', state.filters.search);
     }
 
-    const res = await fetch(`${API_BASE}/api/students?${params.toString()}`);
+    const res = await fetch(`${API_BASE}/api/students?${params.toString()}`, { signal });
     if (!res.ok) throw new Error(res.status === 503
       ? 'Individual enrolment data is disabled or unavailable on this instance.'
       : 'Error loading student data. Please try again.');
     const data = await res.json();
+    if (signal.aborted) return;
+    state.studentsPage = data.page;
 
     renderStudentsTable(data.students);
 
     // Update pagination
-    if (pageIndicator) pageIndicator.textContent = `Page ${data.page} of ${data.total_pages}`;
+    if (pageIndicator) pageIndicator.textContent = data.total ? `Page ${data.page} of ${data.total_pages}` : '';
     if (paginationInfo) {
       const start = (data.page - 1) * data.limit + 1;
       const end = Math.min(data.page * data.limit, data.total);
-      paginationInfo.textContent = `Showing ${start.toLocaleString()}–${end.toLocaleString()} of ${data.total.toLocaleString()} students`;
+      paginationInfo.textContent = data.total
+        ? `Showing ${start.toLocaleString()}–${end.toLocaleString()} of ${data.total.toLocaleString()} enrolments`
+        : 'No enrolments match these filters.';
     }
 
     if (prevBtn) prevBtn.disabled = (data.page <= 1);
     if (nextBtn) nextBtn.disabled = (data.page >= data.total_pages);
   } catch (err) {
-    console.error('Error loading students:', err);
+    if (signal.aborted) return;
+    paginationInfo.textContent = err.message;
+    retry.hidden = false;
     if (tbody) {
       tbody.innerHTML = '<tr><td colspan="11" class="loading-cell" role="status"></td></tr>';
       tbody.rows[0].cells[0].textContent = err.message;
     }
   }
+}
+
+function assessmentScoreLabel(record) {
+  if (Number.isFinite(record.mean_score)) return displayNumber(record.mean_score, 1) + ' / 100';
+  if (record.n_assessments_due === 0) return 'None due';
+  if (record.n_assessments_submitted === 0) return 'No qualifying submission';
+  return 'No recorded score';
 }
 
 function renderStudentsTable(students) {
@@ -502,27 +388,27 @@ function renderStudentsTable(students) {
 
   tbody.innerHTML = students.map((s, index) => {
     const isRisk = s.target_at_risk === 1;
-    const scoreStr = (s.mean_score !== null && s.mean_score !== undefined) ? `${s.mean_score} / 100` : '<span style="color: var(--text-muted);">No recorded score</span>';
-    const inactiveStr = (s.vle_days_since_last_activity !== null && s.vle_days_since_last_activity !== undefined) ? `${s.vle_days_since_last_activity}d ago` : 'Never';
-    const riskPill = `<span class="risk-pill ${isRisk ? 'at-risk' : 'safe'}">${s.final_result}</span>`;
+    const scoreStr = assessmentScoreLabel(s);
+    const inactiveStr = s.vle_days_since_last_activity == null ? 'No VLE record' : displayNumber(s.vle_days_since_last_activity) + ' days';
+    const riskPill = `<span class="risk-pill ${isRisk ? 'at-risk' : 'safe'}">${safeText(s.final_result)}</span>`;
 
     return `
       <tr>
         <td>
-          <button type="button" class="student-id-link" data-enrolment-index="${index}">#${s.id_student}</button>
+          <button type="button" class="student-id-link" data-enrolment-index="${index}">#${safeText(s.id_student)}</button>
         </td>
-        <td><strong>${s.code_module}</strong></td>
-        <td>${s.code_presentation}</td>
-        <td>${s.gender} &bull; ${s.highest_education}</td>
+        <td><strong>${safeText(s.code_module)}</strong></td>
+        <td>${safeText(s.code_presentation)}</td>
+        <td>${safeText(s.highest_education)}</td>
         <td>${scoreStr}</td>
-        <td><strong>${(s.vle_clicks_total || 0).toLocaleString()}</strong></td>
-        <td>${s.vle_active_days || 0}d</td>
+        <td><strong>${displayNumber(s.vle_clicks_total)}</strong></td>
+        <td>${displayNumber(s.vle_active_days)}</td>
         <td>${inactiveStr}</td>
-        <td>${s.n_late_submissions > 0 ? `<span style="color: var(--accent-amber); font-weight: 600;">${s.n_late_submissions} late</span>` : '0'}</td>
+        <td>${displayNumber(s.n_late_submissions)}</td>
         <td>${riskPill}</td>
         <td>
           <button class="btn btn-outline btn-sm inspect-btn" data-enrolment-index="${index}">
-            Inspect &bull; Coach
+            Open enrolment
           </button>
         </td>
       </tr>
@@ -539,168 +425,115 @@ function renderStudentsTable(students) {
 /* ==========================================================================
    Tab 3: What-If Risk Simulator
    ========================================================================== */
+const simulatorFields = {
+  'sim-clicks': 'vle_clicks_total',
+  'sim-active-days': 'vle_active_days',
+  'sim-days-inactive': 'vle_days_since_last_activity',
+  'sim-score': 'mean_score',
+  'sim-submission-rate': 'assessment_submission_rate',
+  'sim-late-rate': 'late_submission_rate',
+  'sim-prev-attempts': 'num_of_prev_attempts'
+};
+let simulationRequest;
+
 function initSimulator() {
-  const inputs = [
-    'sim-clicks',
-    'sim-active-days',
-    'sim-days-inactive',
-    'sim-score',
-    'sim-submission-rate',
-    'sim-late-rate',
-    'sim-prev-attempts'
-  ];
-
-  inputs.forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.addEventListener('input', () => {
-      updateSliderDisplay(id, el.value);
-      debouncedRunSimulation();
-    });
+  const form = document.getElementById('sim-controls');
+  form.addEventListener('input', debouncedRunSimulation);
+  form.addEventListener('reset', () => queueMicrotask(debouncedRunSimulation));
+  document.getElementById('sim-retry').addEventListener('click', runSimulation);
+  document.getElementById('sim-open-learning').addEventListener('click', openLearningSupport);
+  const copy = document.getElementById('btn-copy-sim-prompt');
+  copy.addEventListener('click', async () => {
+    const status = document.getElementById('sim-copy-status');
+    try {
+      await navigator.clipboard.writeText(document.getElementById('sim-coach-prompt').textContent);
+      status.textContent = 'Draft copied.';
+    } catch {
+      status.textContent = 'Clipboard unavailable. Select the draft to copy it manually.';
+    }
   });
-
-  const copyBtn = document.getElementById('btn-copy-sim-prompt');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', () => {
-      const promptText = document.getElementById('sim-coach-prompt')?.textContent || '';
-      navigator.clipboard.writeText(promptText).then(() => {
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => copyBtn.textContent = 'Copy Message Copy Message', 2000);
-      });
-    });
-  }
-
-  // Initial simulation
   runSimulation();
 }
 
-function updateSliderDisplay(id, val) {
-  const displayMap = {
-    'sim-clicks': () => `${parseInt(val, 10).toLocaleString()}`,
-    'sim-active-days': () => `${val} days`,
-    'sim-days-inactive': () => `${val} days ago`,
-    'sim-score': () => `${val} / 100`,
-    'sim-submission-rate': () => `${Math.round(val * 100)}%`,
-    'sim-late-rate': () => `${Math.round(val * 100)}%`,
-    'sim-prev-attempts': () => `${val} attempts`
+function readSimulation() {
+  const get = id => document.getElementById(id);
+  const missingAssessments = get('sim-assessment-missing').checked;
+  const noSubmissions = Number(get('sim-submission-rate').value) === 0;
+  const unavailable = {
+    'sim-days-inactive': Number(get('sim-active-days').value) === 0,
+    'sim-submission-rate': missingAssessments,
+    'sim-score': missingAssessments || noSubmissions || get('sim-score-missing').checked,
+    'sim-late-rate': missingAssessments || noSubmissions || get('sim-late-missing').checked
   };
+  return Object.fromEntries(Object.entries(simulatorFields).map(([id, name]) => {
+    const input = get(id);
+    input.disabled = !!unavailable[id];
+    const value = input.disabled ? null : Number(input.value);
+    const percent = id === 'sim-submission-rate' || id === 'sim-late-rate';
+    get('val-' + id).textContent = value == null ? 'Unavailable'
+      : percent ? Math.round(value * 100) + '%' : displayNumber(value);
+    return [name, value];
+  }));
+}
 
-  const target = document.getElementById(`val-${id}`);
-  if (target && displayMap[id]) {
-    target.textContent = displayMap[id]();
-  }
+function simulationPending(message) {
+  document.getElementById('sim-results').hidden = true;
+  document.getElementById('sim-status').textContent = message;
+  document.getElementById('sim-copy-status').textContent = '';
+  document.getElementById('sim-retry').hidden = true;
 }
 
 function debouncedRunSimulation() {
+  simulationRequest?.abort();
   clearTimeout(state.simDebounceTimer);
-  state.simDebounceTimer = setTimeout(runSimulation, 120);
+  readSimulation();
+  simulationPending('Updating scenario…');
+  state.simDebounceTimer = setTimeout(runSimulation, 200);
 }
 
 async function runSimulation() {
-  const clicks = parseFloat(document.getElementById('sim-clicks')?.value || 350);
-  const activeDays = parseFloat(document.getElementById('sim-active-days')?.value || 12);
-  const inactiveDays = parseFloat(document.getElementById('sim-days-inactive')?.value || 2);
-  const score = parseFloat(document.getElementById('sim-score')?.value || 68);
-  const subRate = parseFloat(document.getElementById('sim-submission-rate')?.value || 1.0);
-  const lateRate = parseFloat(document.getElementById('sim-late-rate')?.value || 0.0);
-  const prevAttempts = parseInt(document.getElementById('sim-prev-attempts')?.value || 0, 10);
-
+  simulationRequest?.abort();
+  simulationRequest = new AbortController();
+  const {signal} = simulationRequest;
+  const inputs = readSimulation();
+  simulationPending('Calculating scenario…');
   try {
-    const res = await fetch(`${API_BASE}/api/simulate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        vle_clicks_total: clicks,
-        vle_active_days: activeDays,
-        vle_days_since_last_activity: inactiveDays,
-        mean_score: score,
-        assessment_submission_rate: subRate,
-        late_submission_rate: lateRate,
-        num_of_prev_attempts: prevAttempts
-      })
+    const res = await fetch(API_BASE + '/api/simulate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(inputs), signal
     });
-
-    if (!res.ok) throw new Error('Simulation failed');
     const data = await res.json();
-    renderSimulationResults(data, { clicks, activeDays, inactiveDays, score, subRate, lateRate, prevAttempts });
-  } catch (err) {
-    console.error('Simulation error:', err);
+    if (signal.aborted) return;
+    if (!res.ok) {
+      throw new Error(res.status === 422
+        ? (typeof data.detail === 'string' ? data.detail : 'Review the scenario inputs and their ranges.')
+        : 'The scenario could not be calculated.');
+    }
+    renderSimulationResults(data);
+    document.getElementById('sim-results').hidden = false;
+    document.getElementById('sim-status').textContent = '';
+  } catch (error) {
+    if (signal.aborted) return;
+    document.getElementById('sim-status').textContent = error instanceof TypeError || error instanceof SyntaxError
+      ? 'The scenario service is unavailable. Try again.' : error.message;
+    document.getElementById('sim-retry').hidden = false;
   }
 }
 
-function renderSimulationResults(data, inputs) {
-  const percentEl = document.getElementById('sim-risk-percent');
-  const badgeEl = document.getElementById('sim-tier-badge');
-  const adviceEl = document.getElementById('sim-advice-content');
-  const gaugeCircle = document.getElementById('sim-gauge-circle');
-  const factorsList = document.getElementById('sim-factors-list');
-
-  const coachArchetype = document.getElementById('sim-coach-archetype');
-  const coachAction = document.getElementById('sim-coach-action');
-  const coachPrompt = document.getElementById('sim-coach-prompt');
-
-  const prob = data.risk_probability;
-  if (percentEl) percentEl.textContent = `${prob}%`;
-
-  // Color mapping
-  let color = 'var(--accent-emerald)';
-  let badgeClass = 'badge success';
-  if (prob >= 70) {
-    color = 'var(--accent-rose)';
-    badgeClass = 'badge danger';
-  } else if (prob >= 45) {
-    color = 'var(--accent-amber)';
-    badgeClass = 'badge warning';
-  } else if (prob >= 25) {
-    color = 'var(--brand-blue)';
-    badgeClass = 'badge highlight';
-  }
-
-  if (badgeEl) {
-    badgeEl.textContent = data.risk_tier;
-    badgeEl.className = badgeClass;
-    badgeEl.style.borderColor = color;
-    badgeEl.style.color = color;
-  }
-
-  if (adviceEl) adviceEl.textContent = data.advisory_recommendation;
-
-  // Gauge animation
-  if (gaugeCircle) {
-    const deg = Math.round((prob / 100) * 360);
-    gaugeCircle.style.background = `conic-gradient(${color} 0deg, ${color} ${deg}deg, var(--border-glass) ${deg}deg 360deg)`;
-  }
-
-  // Key factors
-  if (factorsList && data.key_factors) {
-    factorsList.innerHTML = data.key_factors.map(f => `
-      <div class="factor-pill">
-        <span class="factor-label">${f.factor}</span>
-        <div class="factor-val">${f.value}</div>
-      </div>
-    `).join('');
-  }
-
-  // Socratic Coach dynamic responses
-  if (coachArchetype && coachAction && coachPrompt) {
-    if (inputs.clicks < 100 && inputs.inactiveDays > 10) {
-      coachArchetype.textContent = 'Disengaged Ghosting Hazard';
-      coachAction.textContent = 'Proactive advisor check-in via SMS. Verify tech connectivity and semester readiness.';
-      coachPrompt.textContent = `"Hello! We noticed you haven't logged in over the last week. The upcoming Module 1 discussion is open, and we'd love to help you get back on track. What is one topic we can review together?"`;
-    } else if (inputs.subRate < 0.8 || inputs.score < 50) {
-      coachArchetype.textContent = 'Academic Remediation Required';
-      coachAction.textContent = 'Assign guided Socratic scaffolding module for Assessment 1 core competencies.';
-      coachPrompt.textContent = `"You made a great initial attempt on the assignment! Looking closely at Question 2, you were very close on the theoretical definition. How would you apply that same rule to the case study in Section B?"`;
-    } else if (inputs.lateRate > 0) {
-      coachArchetype.textContent = 'Time Management & Pacing Strain';
-      coachAction.textContent = 'Provide 7-day milestone chunking template for next course deadline.';
-      coachPrompt.textContent = `"Deadlines are moving quickly! To keep the pressure manageable for next week's submission, what time slot works best for you to complete your preliminary draft?"`;
-    } else {
-      coachArchetype.textContent = 'On-Track High Achiever';
-      coachAction.textContent = 'Offer enrichment activities and maintain positive reinforcement.';
-      coachPrompt.textContent = `"Solid cadence and strong assessment marks! Have you explored the extension exercises on the module discussion forum? Your perspective would be very valuable there!"`;
-    }
-  }
+function renderSimulationResults(data) {
+  document.getElementById('sim-risk-percent').textContent = data.risk_probability.toFixed(1) + ' / 100';
+  document.getElementById('sim-tier-badge').textContent = data.risk_tier + ' rule band';
+  document.getElementById('sim-advice-content').textContent = data.advisory_recommendation;
+  document.getElementById('sim-coach-prompt').textContent = data.outreach_draft;
+  const signed = value => (value > 0 ? '+' : '') + Number(value.toFixed(5)).toString();
+  document.getElementById('sim-scale-description').textContent =
+    'Base log-odds ' + signed(data.baseline_log_odds) + ' · Scenario log-odds ' + signed(data.total_log_odds) +
+    '. Unavailable inputs contribute no rule adjustment.';
+  document.getElementById('sim-factors-list').innerHTML = data.contributions.map(row =>
+    '<tr><th scope="row">' + safeText(row.label) + '</th><td>' +
+    (row.value == null ? 'Unavailable' : displayNumber(row.value * row.display_scale, 2) + ' ' + safeText(row.unit)) +
+    '</td><td>' + (row.log_odds_contribution == null ? 'Excluded' : signed(row.log_odds_contribution)) + '</td></tr>'
+  ).join('');
 }
 
 /* ==========================================================================
@@ -902,7 +735,20 @@ function initModal() {
   }
 
   document.addEventListener('keydown', (e) => {
+    if (!backdrop?.classList.contains('open')) return;
     if (e.key === 'Escape') closeModal();
+    if (e.key !== 'Tab') return;
+    const controls = [...backdrop.querySelectorAll('button:not(:disabled), summary, a[href]')]
+      .filter(control => control.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last?.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first?.focus();
+    }
   });
 }
 
@@ -1091,7 +937,7 @@ async function openStudentModal({ id_student: studentId, code_module, code_prese
   window.requestAnimationFrame?.(() => {
     if (!signal.aborted) document.getElementById('btn-close-modal')?.focus({ preventScroll: true });
   });
-  if (titleEl) titleEl.textContent = `Student #${studentId}`;
+  if (titleEl) titleEl.textContent = `Enrolment · learner #${studentId}`;
   if (metaTagsEl) metaTagsEl.innerHTML = '';
   if (!bodyEl) return;
   bodyEl.innerHTML = '<div class="loading-state">Loading enrolment details…</div>';
@@ -1125,144 +971,49 @@ async function openStudentModal({ id_student: studentId, code_module, code_prese
 }
 
 
-function renderStudentDetail(data) {
-  const s = data.student;
-  const p = data.risk_profile;
-  const metaTagsEl = document.getElementById('modal-meta-tags');
-  const bodyEl = document.getElementById('modal-drawer-body');
-
-  const isRisk = p.is_at_risk;
-  const statusPill = `<span class="risk-pill ${isRisk ? 'at-risk' : 'safe'}">Historical outcome · ${p.final_outcome}</span>`;
-
-  if (metaTagsEl) {
-    metaTagsEl.innerHTML = `
-      <span class="badge">Module ${s.code_module}</span>
-      <span class="badge">${s.code_presentation}</span>
-      ${statusPill}
-    `;
-  }
-
-  if (!bodyEl) return;
-
-  bodyEl.innerHTML = `
-    <!-- Top Summary Grid -->
-    <div>
-      <h3 class="drawer-section-title">Academic & Demographic Vitals</h3>
-      <div class="drawer-stat-grid">
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Gender & Age</span>
-          <div class="drawer-stat-val">${s.gender === 'F' ? 'Female' : 'Male'} &bull; ${s.age_band}</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Highest Education</span>
-          <div class="drawer-stat-val">${s.highest_education}</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">IMD Deprivation</span>
-          <div class="drawer-stat-val">${s.imd_band || 'Not Reported'}</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Studied Credits</span>
-          <div class="drawer-stat-val">${s.studied_credits} credits</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Prior Course Attempts</span>
-          <div class="drawer-stat-val">${s.num_of_prev_attempts} attempt(s)</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Registration Timing</span>
-          <div class="drawer-stat-val">${s.registration_days_before_start}d before start</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Day 28 Assessment Snapshot -->
-    <div>
-      <h3 class="drawer-section-title">Assessment Performance (Day &le; 28)</h3>
-      <div class="drawer-stat-grid">
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Assessments Due / Graded</span>
-          <div class="drawer-stat-val">${s.n_assessments_due || 0} due &bull; ${s.n_assessments_graded || 0} graded</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Mean Recorded Coursework Score</span>
-          <div class="drawer-stat-val" style="color: ${s.mean_score != null && s.mean_score < 40 ? 'var(--accent-rose)' : 'var(--brand-cyan)'};">
-            ${s.mean_score != null ? `${s.mean_score} / 100` : (s.n_assessments_due === 0 ? 'None due' : 'No recorded score')}
-          </div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Late Submissions</span>
-          <div class="drawer-stat-val" style="color: ${s.n_late_submissions > 0 ? 'var(--accent-amber)' : 'inherit'};">
-            ${s.n_late_submissions || 0} late
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VLE Learning Platform Activity -->
-    <div>
-      <h3 class="drawer-section-title">VLE Platform Activity & Velocity</h3>
-      <div class="drawer-stat-grid">
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Total Clicks</span>
-          <div class="drawer-stat-val">${(s.vle_clicks_total || 0).toLocaleString()} clicks</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Recorded VLE Days (incl. pre-course)</span>
-          <div class="drawer-stat-val">${s.vle_active_days || 0} days</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Days Since Last VLE Record</span>
-          <div class="drawer-stat-val">${s.vle_days_since_last_activity != null ? `${s.vle_days_since_last_activity} days` : 'No VLE record by cutoff'}</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Pre-Course Clicks</span>
-          <div class="drawer-stat-val">${s.vle_clicks_precourse || 0} clicks</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Forum Interactions</span>
-          <div class="drawer-stat-val">${s.vle_clicks_forum || 0} clicks</div>
-        </div>
-        <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Content Resource Views</span>
-          <div class="drawer-stat-val">${s.vle_clicks_content || 0} clicks</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Risk Drivers & Positive Signals -->
-    <div>
-      <h3 class="drawer-section-title">Rule-based signals at day 28</h3>
-      ${p.risk_drivers.length > 0 ? `
-        <div style="margin-bottom: 12px;">
-          <span style="font-size: 11px; text-transform: uppercase; color: var(--accent-rose); font-weight: 700; letter-spacing: 0.5px;">Key Risk Drivers:</span>
-          ${p.risk_drivers.map(d => `
-            <div class="driver-item risk">
-              <span>⚠️</span>
-              <div>
-                <strong>${d.factor}:</strong> ${d.detail}
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      ` : '<p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;">No major negative risk anomalies detected at cutoff day 28.</p>'}
-
-      ${p.protective_factors.length > 0 ? `
-        <div>
-          <span style="font-size: 11px; text-transform: uppercase; color: var(--accent-emerald); font-weight: 700; letter-spacing: 0.5px;">Protective Signals:</span>
-          ${p.protective_factors.map(pf => `
-            <div class="driver-item safe">
-              <span>OK</span>
-              <div>
-                <strong>${pf.factor}:</strong> ${pf.detail}
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      ` : ''}
-    </div>
-
-  `;
+function renderStudentDetail({ student: s, risk_profile: p }) {
+  const meta = document.getElementById('modal-meta-tags');
+  const body = document.getElementById('modal-drawer-body');
+  meta.innerHTML = '<span class="badge">Module ' + safeText(s.code_module) + '</span><span class="badge">' +
+    safeText(s.code_presentation) + '</span><span class="risk-pill ' + (p.is_at_risk ? 'at-risk' : 'safe') +
+    '">Historical outcome · ' + safeText(p.final_outcome) + '</span>';
+  const grid = (entries) => '<dl class="drawer-stat-grid">' + entries.map(([name,value]) =>
+    '<div class="drawer-stat-item"><dt class="drawer-stat-label">' + safeText(name) +
+    '</dt><dd class="drawer-stat-val">' + safeText(value) + '</dd></div>'
+  ).join('') + '</dl>';
+  const section = (heading, content) => '<section><h3 class="drawer-section-title">' + heading + '</h3>' + content + '</section>';
+  const numeric = key => displayNumber(s[key]);
+  const timing = s.registration_days_before_start;
+  const registration = timing == null ? 'Unavailable' : timing === 0 ? 'On course start day' :
+    Math.abs(timing) + (timing > 0 ? ' days before start' : ' days after start');
+  const cues = [...p.risk_drivers, ...p.protective_factors];
+  body.innerHTML =
+    section('Coursework through day 28', grid([
+      ['Due assessments', numeric('n_assessments_due')],
+      ['Qualifying submissions', numeric('n_assessments_submitted')],
+      ['Recorded grades', numeric('n_assessments_graded')],
+      ['Due without qualifying submission', numeric('n_assessments_unsubmitted')],
+      ['Mean recorded score', assessmentScoreLabel(s)],
+      ['Late non-banked submissions', numeric('n_late_submissions')]
+    ]) + '<p class="drawer-model-note">OULAD provides submission dates and recorded scores. Grade-release dates are unavailable.</p>') +
+    section('Recorded VLE activity through day 28', grid([
+      ['Total recorded clicks', numeric('vle_clicks_total')],
+      ['Pre-course clicks', numeric('vle_clicks_precourse')],
+      ['Recorded VLE days (including pre-course)', numeric('vle_active_days')],
+      ['Days since last VLE record', s.vle_days_since_last_activity == null ? 'No VLE record by cutoff' : numeric('vle_days_since_last_activity')]
+    ])) +
+    '<details><summary>Enrolment context</summary>' + grid([
+      ['Recorded gender', ({ F: 'Female', M: 'Male' })[s.gender] ?? 'Unavailable'],
+      ['Recorded age band', s.age_band],
+      ['Highest recorded qualification', s.highest_education],
+      ['Area-level Index of Multiple Deprivation band', s.imd_band],
+      ['Studied credits', numeric('studied_credits')],
+      ['Prior attempts', numeric('num_of_prev_attempts')],
+      ['Registration timing', registration]
+    ]) + '<p class="drawer-model-note">The deprivation band describes an area. It does not measure an individual’s circumstances.</p></details>' +
+    '<details><summary>Application-defined review cues</summary><p class="drawer-model-note">These thresholds are fixed application rules. Model feature attribution was not computed.</p>' +
+    (cues.length ? '<ul>' + cues.map(cue => '<li><strong>' + safeText(cue.factor) + '</strong> · ' + safeText(cue.detail) + '</li>').join('') + '</ul>'
+      : '<p>No rule cues fired for the recorded inputs.</p>') + '</details>';
 }
 
 

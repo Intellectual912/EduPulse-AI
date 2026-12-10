@@ -9,8 +9,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -66,117 +64,58 @@
       
       <!-- TAB 1: EXECUTIVE OVERVIEW -->
       <section class="tab-panel active" id="panel-overview">
-        <!-- Hero Section -->
-        <div class="hero-banner">
+        <header class="hero-banner">
           <div class="hero-text">
-            <span class="hero-eyebrow">OULAD cohort overview</span>
-            <h1 class="hero-heading">Early-Warning Student Academic Risk Classifier</h1>
-            <p class="hero-desc">
-              Estimating the risk of a final Fail or Withdrawn outcome at <strong>course day 28</strong>.
-              The intervention workflow is a prototype.
-            </p>
+            <span class="hero-eyebrow">OULAD research prototype</span>
+            <h1 class="hero-heading">From early-warning evidence to learning support</h1>
+            <p class="hero-desc">Explore historical enrolments and separate day-28 XGBoost and Weekly LSTM scores. A separate Computer Networks diagnostic connects learners to mastery-based plans and guided practice.</p>
           </div>
           <div class="hero-badges">
-            <div class="stat-pill">
-              <span class="stat-label">Cumulative VLE Window</span>
-              <span class="stat-value">Pre-course through day 28</span>
-            </div>
-            <div class="stat-pill highlight">
-              <span class="stat-label">Weekly LSTM Window</span>
-              <span class="stat-value">Four weeks, days 0–27</span>
-            </div>
+            <div class="stat-pill"><span class="stat-label">Cumulative tabular VLE</span><span class="stat-value">Pre-course through day 28</span></div>
+            <div class="stat-pill highlight"><span class="stat-label">Weekly LSTM</span><span class="stat-value">Four weeks, days 0–27</span></div>
           </div>
-        </div>
-
-        <!-- Metric KPI Cards -->
-        <div class="kpi-grid">
-          <div class="kpi-card" id="kpi-total-enrolments">
-            <div class="kpi-header">
-              <span class="kpi-title">Monitored Enrolments</span>
-            </div>
-            <div class="kpi-number" id="val-total-enrolments">27,522</div>
-            <div class="kpi-subtext">Eligible at day 28 after withdrawal and late-registration exclusions</div>
+        </header>
+        <p class="research-status" id="overview-status" role="status">Loading cohort statistics…</p>
+        <button type="button" class="btn btn-outline" id="overview-retry" hidden>Retry statistics</button>
+        <div id="overview-results" hidden>
+          <div class="kpi-grid research-kpis">
+            <div class="kpi-card"><div class="kpi-title">Historical enrolments</div><strong class="kpi-number" id="val-total-enrolments"></strong><div class="kpi-subtext">Eligible at day 28</div></div>
+            <div class="kpi-card"><div class="kpi-title">Unique learners</div><strong class="kpi-number" id="val-unique-learners"></strong><div class="kpi-subtext">Distinct anonymized learner IDs</div></div>
+            <div class="kpi-card"><div class="kpi-title">Historical Fail / Withdrawn</div><strong class="kpi-number" id="val-at-risk-rate"></strong><div class="kpi-subtext" id="val-at-risk-count"></div></div>
           </div>
-
-          <div class="kpi-card danger" id="kpi-at-risk">
-            <div class="kpi-header">
-              <span class="kpi-title">Historical Fail or Withdrawn</span>
-            </div>
-            <div class="kpi-number" id="val-at-risk-rate">44.1%</div>
-            <div class="kpi-subtext" id="val-at-risk-count">12,143 enrolments (Fail: 7,037 + Withdrawn: 5,106)</div>
+          <div class="charts-grid research-chart-grid">
+            <section class="glass-card chart-card"><h2 class="card-title">Final recorded outcomes</h2>
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Historical outcomes">
+            <table class="data-table research-table">
+              <thead><tr><th scope="col">Outcome</th><th scope="col">Count / total</th><th scope="col">Share</th></tr></thead>
+              <tbody id="chart-outcomes"></tbody>
+            </table>
           </div>
-
-          <div class="kpi-card success" id="kpi-on-track">
-            <div class="kpi-header">
-              <span class="kpi-title">Historical on-track outcomes</span>
-            </div>
-            <div class="kpi-number" id="val-on-track-rate">55.9%</div>
-            <div class="kpi-subtext" id="val-on-track-count">15,379 enrolments (Pass: 12,356 + Distinction: 3,023)</div>
+            </section>
+            <section class="glass-card chart-card"><h2 class="card-title">Fail / Withdrawn by module</h2>
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Final Fail or Withdrawn by module">
+            <table class="data-table research-table">
+              <thead><tr><th scope="col">Module</th><th scope="col">Count / total</th><th scope="col">Share</th></tr></thead>
+              <tbody id="chart-modules"></tbody>
+            </table>
           </div>
-
-          <div class="kpi-card accent" id="kpi-features-count">
-            <div class="kpi-header">
-              <span class="kpi-title">Day-28 predictors</span>
-            </div>
-            <div class="kpi-number">63</div>
-            <div class="kpi-subtext">Across 4 families: Demographics, Timing, Assessment, VLE</div>
+            </section>
           </div>
-        </div>
-
-        <!-- Risk vs Safe Comparison Barometer -->
-        <div class="glass-card section-card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Recorded Activity by Historical Outcome</h2>
-              <p class="card-subtitle">Enrolment-level means through day 28. Each mean uses defined values only.</p>
-            </div>
+          <section class="glass-card section-card">
+            <h2 class="card-title">Recorded activity and coursework by historical outcome</h2>
+            <p class="card-subtitle">Each mean uses defined enrolment values, with a separate scale in its recorded units. Recorded VLE days include pre-course activity.</p>
+            <div class="research-metrics" id="comparative-metrics-grid"></div>
+          </section>
+          <details class="glass-card section-card">
+            <summary class="card-title">Fail / Withdrawn by highest recorded educational qualification</summary>
+            <p class="card-subtitle">Descriptive subgroup counts. The table provides no causal or fairness estimate.</p>
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Final Fail or Withdrawn by recorded qualification">
+            <table class="data-table research-table">
+              <thead><tr><th scope="col">Qualification</th><th scope="col">Count / total</th><th scope="col">Share</th></tr></thead>
+              <tbody id="chart-education"></tbody>
+            </table>
           </div>
-          <div class="comparative-grid" id="comparative-metrics-grid">
-            <!-- Injected dynamically by JS -->
-          </div>
-        </div>
-
-        <!-- Charts Grid -->
-        <div class="charts-grid">
-          <div class="glass-card chart-card">
-            <div class="card-header">
-              <h3 class="card-title">Final Course Outcomes Distribution</h3>
-              <span class="badge">OULAD Ground Truth</span>
-            </div>
-            <div class="chart-container" style="height: 280px;">
-              <canvas id="chart-outcomes"></canvas>
-            </div>
-          </div>
-
-          <div class="glass-card chart-card">
-            <div class="card-header">
-              <h3 class="card-title">Risk Prevalence by Course Module</h3>
-              <span class="badge">7 STEM & Social Modules</span>
-            </div>
-            <div class="chart-container" style="height: 280px;">
-              <canvas id="chart-modules"></canvas>
-            </div>
-          </div>
-
-          <div class="glass-card chart-card">
-            <div class="card-header">
-              <h3 class="card-title">Risk Rate by Educational Background</h3>
-              <span class="badge">Socioeconomic Stratification</span>
-            </div>
-            <div class="chart-container" style="height: 280px;">
-              <canvas id="chart-education"></canvas>
-            </div>
-          </div>
-
-          <div class="glass-card chart-card">
-            <div class="card-header">
-              <h3 class="card-title">VLE Platform Activity vs. Risk</h3>
-              <span class="badge">Day 28 Cutoff</span>
-            </div>
-            <div class="chart-container" style="height: 280px;">
-              <canvas id="chart-engagement"></canvas>
-            </div>
-          </div>
+          </details>
         </div>
       </section>
 
@@ -186,9 +125,6 @@
           <div>
             <h2 class="section-heading">Student Risk Cohort Explorer</h2>
             <p class="section-desc">Explore historical OULAD outcomes across 27,522 enrolments. Open an enrolment to view its separate day-28 predictions.</p>
-          </div>
-          <div class="panel-actions">
-            <button class="btn btn-secondary" id="btn-export-cohort">&#128229; Export View (CSV)</button>
           </div>
         </div>
 
@@ -240,9 +176,13 @@
               <option value="target_at_risk">Historical outcome group</option>
               <option value="mean_score">Day 28 Mean Score</option>
               <option value="vle_clicks_total">Total VLE Clicks</option>
-              <option value="vle_days_since_last_activity">Days Inactive</option>
+              <option value="vle_days_since_last_activity">Days since last VLE record</option>
               <option value="n_late_submissions">Late Submissions</option>
             </select>
+          </div>
+          <div class="filter-group">
+            <label for="filter-sort-direction">Direction</label>
+            <select id="filter-sort-direction"><option value="asc">Ascending</option><option value="desc">Descending</option></select>
           </div>
 
           <div class="filter-group filter-actions">
@@ -260,11 +200,11 @@
                   <th>Student ID</th>
                   <th>Module</th>
                   <th>Presentation</th>
-                  <th>Demographics</th>
-                  <th>Day 28 Score</th>
+                  <th>Highest Qualification</th>
+                  <th>Recorded Score by Day 28</th>
                   <th>VLE Clicks</th>
-                  <th>Active Days</th>
-                  <th>Days Inactive</th>
+                  <th>Recorded VLE Days (incl. pre-course)</th>
+                  <th>Days Since Last VLE Record</th>
                   <th>Late Subs</th>
                   <th>Final OULAD outcome</th>
                   <th>Action</th>
@@ -280,13 +220,14 @@
 
           <!-- Pagination Bar -->
           <div class="pagination-bar" id="students-pagination">
-            <div class="pagination-info" id="pagination-info-text">
-              Showing 1–25 of 27,522 students
+            <div class="pagination-info" id="pagination-info-text" role="status">
+              Loading enrolments…
             </div>
+            <button type="button" id="btn-retry-cohort" class="btn btn-outline" hidden>Retry enrolments</button>
             <div class="pagination-controls">
               <button class="btn-page" id="btn-prev-page" disabled>&larr; Prev</button>
-              <span class="page-current" id="page-indicator">Page 1 of 1101</span>
-              <button class="btn-page" id="btn-next-page">Next &rarr;</button>
+              <span class="page-current" id="page-indicator"></span>
+              <button class="btn-page" id="btn-next-page" disabled>Next &rarr;</button>
             </div>
           </div>
         </div>
@@ -294,147 +235,74 @@
 
       <!-- TAB 3: WHAT-IF RISK SIMULATOR -->
       <section class="tab-panel" id="panel-simulator">
-        <div class="panel-header">
-          <div>
-            <h2 class="section-heading">Interactive What-If Early Intervention Simulator</h2>
-            <p class="section-desc">
-              Explore how day-28 inputs affect an illustrative rule-based estimate. The simulator does not run either trained model.
-            </p>
-          </div>
-        </div>
-
+        <header class="panel-header">
+          <div><h2 class="section-heading">Rule-based scenario simulator</h2>
+          <p class="section-desc">Explore seven hypothetical inputs and see their rule adjustments. The score is illustrative, with no calibration or causal interpretation. Trained predictions are available in the enrolment drawer.</p></div>
+        </header>
         <div class="simulator-layout">
-          <!-- Controls Column -->
-          <div class="glass-card sim-controls-card">
-            <h3 class="card-title">Early Warning Levers (Day ≤ 28)</h3>
-            <p class="card-subtitle">Adjust engagement and coursework inputs to see how the rules respond.</p>
-
+          <form class="glass-card sim-controls-card" id="sim-controls">
+            <div class="card-header"><h3 class="card-title">Scenario inputs</h3><button type="reset" class="btn btn-outline">Reset inputs</button></div>
+            <p class="card-subtitle">The simulator caps VLE days at 28 for illustration. Actual cumulative VLE can include pre-course dates and exceed that range.</p>
+            <label class="sim-check"><input id="sim-assessment-missing" type="checkbox"> Assessment inputs unavailable or no assessment due</label>
             <div class="slider-group">
-              <div class="slider-header">
-                <label for="sim-clicks">Total VLE Platform Clicks</label>
-                <span class="slider-val" id="val-sim-clicks">350</span>
-              </div>
+              <div class="slider-header"><label for="sim-clicks">Recorded VLE clicks</label><output class="slider-val" id="val-sim-clicks" for="sim-clicks">350</output></div>
               <input type="range" id="sim-clicks" min="0" max="1500" step="10" value="350">
-              <span class="slider-hint">The rule adds most risk below 80 clicks and reduces it above 600.</span>
             </div>
-
             <div class="slider-group">
-              <div class="slider-header">
-                <label for="sim-active-days">Recorded VLE Days (simulator range: 0–28)</label>
-                <span class="slider-val" id="val-sim-active-days">12</span>
-              </div>
+              <div class="slider-header"><label for="sim-active-days">Recorded VLE days</label><output class="slider-val" id="val-sim-active-days" for="sim-active-days">12</output></div>
               <input type="range" id="sim-active-days" min="0" max="28" step="1" value="12">
-              <span class="slider-hint">Use distinct days with a VLE record for this illustrative input.</span>
             </div>
-
             <div class="slider-group">
-              <div class="slider-header">
-                <label for="sim-days-inactive">Days Since Last Activity</label>
-                <span class="slider-val" id="val-sim-days-inactive">2</span>
-              </div>
+              <div class="slider-header"><label for="sim-days-inactive">Days since last VLE record</label><output class="slider-val" id="val-sim-days-inactive" for="sim-days-inactive">2</output></div>
               <input type="range" id="sim-days-inactive" min="0" max="28" step="1" value="2">
-              <span class="slider-hint">&gt;14 days indicates potential ghosting / withdrawal hazard.</span>
             </div>
-
             <div class="slider-group">
-              <div class="slider-header">
-                <label for="sim-score">Mean Coursework Score (0–100)</label>
-                <span class="slider-val" id="val-sim-score">68</span>
-              </div>
+              <div class="slider-header"><label for="sim-submission-rate">Share of due work submitted</label><output class="slider-val" id="val-sim-submission-rate" for="sim-submission-rate">1</output></div>
+              <input type="range" id="sim-submission-rate" min="0" max="1" step="0.1" value="1">
+            </div>
+            <div class="slider-group">
+              <div class="slider-header"><label for="sim-score">Mean recorded coursework score / 100</label><output class="slider-val" id="val-sim-score" for="sim-score">68</output></div>
               <input type="range" id="sim-score" min="0" max="100" step="1" value="68">
-              <span class="slider-hint">The rule adds risk below 55 and reduces it at 75 or higher.</span>
+              <label class="sim-check"><input id="sim-score-missing" type="checkbox"> Recorded score unavailable</label>
             </div>
-
             <div class="slider-group">
-              <div class="slider-header">
-                <label for="sim-submission-rate">Assessment Submission Rate</label>
-                <span class="slider-val" id="val-sim-submission-rate">100%</span>
-              </div>
-              <input type="range" id="sim-submission-rate" min="0" max="1" step="0.1" value="1.0">
-              <span class="slider-hint">The rule adds risk below 50% submitted and reduces it at 100%.</span>
+              <div class="slider-header"><label for="sim-late-rate">Share of non-banked submissions late</label><output class="slider-val" id="val-sim-late-rate" for="sim-late-rate">0</output></div>
+              <input type="range" id="sim-late-rate" min="0" max="1" step="0.1" value="0">
+              <label class="sim-check"><input id="sim-late-missing" type="checkbox"> Late rate unavailable</label>
             </div>
-
             <div class="slider-group">
-              <div class="slider-header">
-                <label for="sim-late-rate">Late Submission Frequency</label>
-                <span class="slider-val" id="val-sim-late-rate">0%</span>
-              </div>
-              <input type="range" id="sim-late-rate" min="0" max="1" step="0.2" value="0.0">
-              <span class="slider-hint">Turning in work past deadline indicates time management strain.</span>
-            </div>
-
-            <div class="slider-group">
-              <div class="slider-header">
-                <label for="sim-prev-attempts">Previous Course Attempts</label>
-                <span class="slider-val" id="val-sim-prev-attempts">0</span>
-              </div>
+              <div class="slider-header"><label for="sim-prev-attempts">Prior attempts</label><output class="slider-val" id="val-sim-prev-attempts" for="sim-prev-attempts">0</output></div>
               <input type="range" id="sim-prev-attempts" min="0" max="4" step="1" value="0">
-              <span class="slider-hint">Repeat enrolments have statistically higher attrition rates.</span>
             </div>
-          </div>
-
-          <!-- Result Gauge & Coach Column -->
-          <div class="sim-output-column">
-            <!-- Risk Gauge Card -->
-            <div class="glass-card sim-gauge-card">
-              <div class="card-header">
-                <h3 class="card-title">Illustrative risk estimate</h3>
-                <span class="badge" id="sim-tier-badge">Calculating…</span>
-              </div>
-
-              <div class="gauge-display">
-                <div class="gauge-circle" id="sim-gauge-circle">
-                  <div class="gauge-inner">
-                    <span class="gauge-percent" id="sim-risk-percent">—</span>
-                    <span class="gauge-label">Rule-based score</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="sim-advice-box" id="sim-advice-box">
-                <h4 class="advice-heading">Advisory Assessment</h4>
-                <p class="advice-content" id="sim-advice-content">
-                  Calculating the estimate…
-                </p>
-              </div>
-
-              <!-- Factor Impact Breakdown -->
-              <div class="sim-factors-list" id="sim-factors-list">
-                <!-- Dynamically rendered -->
-              </div>
-            </div>
-
-            <!-- Socratic Coaching Blueprint Card -->
-            <div class="glass-card sim-coach-card">
-              <div class="card-header">
-                <div class="coach-header-brand">
-                  <span class="coach-spark">&#10024;</span>
-                  <h3 class="card-title">AI Socratic Coach Intervention</h3>
-                </div>
-                <span class="badge highlight">Milestone 3 Preview</span>
-              </div>
-
-              <div class="coach-body">
-                <div class="coach-field">
-                  <span class="coach-field-label">Intervention Persona Archetype:</span>
-                  <span class="coach-field-value" id="sim-coach-archetype">On-Track Consistent Learner</span>
-                </div>
-
-                <div class="coach-field">
-                  <span class="coach-field-label">Recommended Tutor Action:</span>
-                  <p class="coach-field-text" id="sim-coach-action">
-                    Validate positive learning cadence. Provide optional extension readings for advanced mastery.
-                  </p>
-                </div>
-
-                <div class="coach-prompt-box">
-                  <span class="prompt-label">Drafted Student Outreach Message:</span>
-                  <blockquote class="socratic-prompt" id="sim-coach-prompt">
-                    "You're off to a fantastic start! Your first assessment submission showed solid grasp of foundational principles. How did you find the self-assessment exercise in Unit 2?"
-                  </blockquote>
-                  <button class="btn btn-outline btn-sm copy-btn" id="btn-copy-sim-prompt">&#128203; Copy Message</button>
-                </div>
-              </div>
+          </form>
+          <div>
+            <p id="sim-status" class="research-status" role="status">Calculating scenario…</p>
+            <button type="button" id="sim-retry" class="btn btn-outline" hidden>Retry scenario</button>
+            <div id="sim-results" hidden>
+              <section class="glass-card section-card">
+                <div class="card-header"><h3 class="card-title">Illustrative score</h3><span class="badge" id="sim-tier-badge"></span></div>
+                <strong class="research-score" id="sim-risk-percent"></strong>
+                <p id="sim-advice-content"></p>
+                <details open>
+                  <summary>Rule contributions</summary>
+                  <p class="card-subtitle" id="sim-scale-description"></p>
+                  <table class="data-table research-table">
+                    <thead><tr><th scope="col">Input</th><th scope="col">Value</th><th scope="col">Log-odds change</th></tr></thead>
+                    <tbody id="sim-factors-list"></tbody>
+                  </table>
+                </details>
+              </section>
+              <section class="glass-card section-card">
+                <h3 class="card-title">Learning support</h3>
+                <p class="card-subtitle">An independent Computer Networks diagnostic can inform a study plan and guided practice.</p>
+                <button type="button" class="btn btn-primary" id="sim-open-learning">Open Knowledge Tracing</button>
+                <details>
+                  <summary>General check-in draft</summary>
+                  <blockquote id="sim-coach-prompt" class="socratic-prompt"></blockquote>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-copy-sim-prompt">Copy draft</button>
+                  <span role="status" id="sim-copy-status"></span>
+                </details>
+              </section>
             </div>
           </div>
         </div>

@@ -2297,3 +2297,35 @@ input[type="range"]::-webkit-slider-thumb:hover {
   .rag-reader { min-height: 0; }
   #rag-answer { font-size: 16px; }
 }
+.research-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.research-status:empty { display: none; }
+.research-chart-grid { align-items: start; }
+.research-table { width: 100%; }
+.research-table :is(td, th) { white-space: normal; }
+.research-rate { display: grid; gap: 4px; min-width: 4.5rem; }
+.research-bar { display: block; width: 100%; height: 0.4rem; accent-color: var(--brand-blue); }
+.research-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+.research-metric { border-top: 1px solid var(--border-glass); padding-top: .75rem; }
+.research-metric h3 { font-size: .96rem; margin: 0 0 .5rem; }
+.research-metric-row { display: grid; grid-template-columns: 1fr auto; gap: .2rem .65rem; padding-block: .3rem; }
+.research-metric-row :is(progress, small) { grid-column: 1 / -1; }
+.research-metric-row:nth-child(3) progress { accent-color: var(--accent-rose); }
+.research-scale { display: block; margin-top: .25rem; color: var(--text-secondary); }
+.research-score { font-size: clamp(1.6rem, 3vw, 2.4rem); color: var(--brand-blue); }
+#panel-simulator details, #modal-drawer-body details { margin-top: .65rem; padding: .65rem 0; border-top: 1px solid var(--border-glass); }
+#panel-simulator summary, #modal-drawer-body summary, #overview-results summary { cursor: pointer; font-weight: 650; }
+.sim-check { display: flex; align-items: flex-start; gap: .5rem; margin-block: .4rem; color: var(--text-secondary); }
+#sim-controls .slider-group { margin-block: .65rem; }
+#sim-controls input:disabled { opacity: .45; }
+#sim-controls input[type=checkbox] { accent-color: var(--brand-blue); }
+#panel-simulator [hidden], #panel-students [hidden], #panel-overview [hidden] { display: none !important; }
+#modal-drawer-body .drawer-model-score { font-size: clamp(1.15rem, 2vw, 1.6rem); line-height: 1.3; }
+#modal-drawer-body .drawer-stat-val { margin-left: 0; overflow-wrap: anywhere; }
+@media (max-width: 850px) {
+  .research-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .research-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .research-metrics, .research-kpis, .research-chart-grid { grid-template-columns: minmax(0, 1fr); }
+  .research-table :is(td, th) { padding: .55rem .45rem; }
+}

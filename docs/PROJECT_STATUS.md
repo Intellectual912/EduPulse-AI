@@ -20,6 +20,22 @@
 - The 63 ordered trained inputs and their values are intact. Manifest descriptions now distinguish scheduled length metadata from the scheduled days remaining predictor, and recorded scores and VLE activity from unobserved release dates and behavior. The seven saved evaluation rows were reproduced in memory.
 - **227/227 pytest in 21.88 s**, **42/42 Node in 0.130 s**, JavaScript syntax check, and **15/15 focused localhost API checks in 3.65 s** passed. The test server used a separate loopback port. The three established prediction pairs matched. The independent raw check and byte-for-byte v2 regeneration matched all five rows. [First-phase findings and unresolved work](RESEARCH_REFINEMENT_REGISTER.md)
 
+## Phase 2 research analytics
+
+- **Phase 1 completed and verified** at `0fb3101c673bb303bae122f4eb2ba53be58e68ae`. V2 remains in the checkout. The Cutoff Window reads v2 while the legacy API values and historical image retain their original interpretation.
+- **Overview** shows 27,522 historical enrolments, 24,832 unique learner IDs, and 12,143/27,522 (44.12%) historical Fail/Withdrawn outcomes. Native tables and per-measure bars display counts, denominators, and the distinct observation windows without Chart.js. An undefined mean appears as unavailable.
+- **Cohort and drawer** use stable full-key paging and stale-request protection. Their displays distinguish absent coursework evidence from a recorded zero, clarify area-level deprivation, and separate heuristic review cues from the two trained scores. The inactive export control was removed. Individual access remains restricted and the separate CN experience retains active sessions.
+- **Simulator** displays the seven authoritative log-odds contributions and retains scores for valid reference scenarios. It shows an illustrative score out of 100, excludes undefined evidence, rejects inconsistent scenarios, and offers general support with a link to the independent CN workflow. [Exact rules and API semantics](PROJECT_CONTEXT.md#simulator-scoring-and-interpretation)
+- **Verification** 243/243 pytest in 20.68 s, 46/46 Node in 0.108 s, JavaScript syntax check, and 42/42 loopback checks in 0.332 s after server startup. All checks exited successfully. Chrome passed the scoped dashboard, keyboard, stale-cohort, unavailable, failure and retry checks at 1440 × 1000, 1920 × 1080 and 390 × 844. The three reference prediction pairs were unchanged. Practice and guided generation used mock outputs.
+- **Review state** Phase 2 is implemented and automatically verified. Personal visual acceptance of Overview, Student Cohort and Risk Simulator is pending. The full manual review contained 142 entries across eight sections. Individual wording absent from the repository has no recorded resolution. [Review disposition and deferred research](RESEARCH_REFINEMENT_REGISTER.md#phase-2-analytics-acceptance)
+
+## Continuation after the Phase 2 checkpoint
+
+- **First** Restart the supervised local profile with AI disabled and complete personal visual acceptance of the three revised pages.
+- **Phase 3 next** Refine Cutoff Window, Feature Catalog and Pipeline Audit.
+- **Phase 4 pending** Refine Textbook AI and Knowledge Tracing.
+- **Separate outstanding work** Additional research experiments, academic approval, live-provider acceptance and deployment.
+
 ## Historical verification
 
 - Windows Store Python 3.12.10 x64. All 17 runtime imports match their pins, pytest 9.0.3 imports, and `pip check` passed. Use narrowly scoped execution approval where the Windows sandbox blocks the interpreter.
