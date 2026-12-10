@@ -14,6 +14,12 @@
 - **Operating limits** The verified supervised profile binds to loopback and uses one worker. Individual enrolment and generation routes default off. The in-memory CN lifecycle defaults to 64 sessions and 30 minutes of idle time. Restart loses progress. These controls provide neither account authentication nor per-user authorization. Hosted Linux and Render acceptance, content and provider-transmission permissions, genuine provider testing, and faculty approval remain open. [Demonstration runbook](DEMO_PROFILE.md)
 - **Freeze scope** Keep demo preparation and acceptance on the verified feature set. Durable assessment persistence, TOC and IR diagnostics, textbook figure retrieval and math rendering remain deferred. The private faculty acceptance checklist is outside Git and all approvals are pending.
 
+## Phase 1 research-integrity corrections
+
+- The legacy cutoff CSV and its API values are preserved as v1. Corrected v2 uses eligible enrolments for grade coverage, the fixed full OULAD log for the cumulative VLE share, and equally weighted scheduled course lengths. Day 28 now shows **20,067/27,522 (72.91%)** with a recorded grade and a median **233.5** scheduled days remaining (**206–241**). [Complete diagnostic and observation definitions](../reports/cutoff_diagnostics_methodology.md)
+- The 63 ordered trained inputs and their values are intact. Manifest descriptions now distinguish scheduled length metadata from the scheduled days remaining predictor, and recorded scores and VLE activity from unobserved release dates and behavior. The seven saved evaluation rows were reproduced in memory.
+- **227/227 pytest in 21.88 s**, **42/42 Node in 0.130 s**, JavaScript syntax check, and **15/15 focused localhost API checks in 3.65 s** passed. The test server used a separate loopback port. The three established prediction pairs matched. The independent raw check and byte-for-byte v2 regeneration matched all five rows. [First-phase findings and unresolved work](RESEARCH_REFINEMENT_REGISTER.md)
+
 ## Historical verification
 
 - Windows Store Python 3.12.10 x64. All 17 runtime imports match their pins, pytest 9.0.3 imports, and `pip check` passed. Use narrowly scoped execution approval where the Windows sandbox blocks the interpreter.

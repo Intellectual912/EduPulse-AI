@@ -47,6 +47,7 @@ import platform
 import sys
 import time
 import zipfile
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Sequence, Tuple
@@ -128,6 +129,7 @@ ACTIVITY_GROUP_FEATURES: List[str] = ["forum", "content", "quiz", "collab", "wik
 
 # Candidate cutoffs used for the documented sensitivity analysis.
 CUTOFF_CANDIDATES: List[int] = [14, 21, 28, 42, 56]
+CUTOFF_DIAGNOSTICS_FILENAME = "cutoff_diagnostics_v2.csv"
 
 # --------------------------------------------------------------------------- #
 # Feature documentation (single source of truth, rendered into the report)
@@ -145,14 +147,14 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
     "gender": ("static", "Gender as declared at enrolment (M/F). Available before the cutoff."),
     "region": ("static", "UK/other region of the student at enrolment."),
     "highest_education": ("static", "Highest education level declared at enrolment."),
-    "imd_band": ("static", "Index of Multiple Deprivation band; missing for 3.4% of enrolments and left as NaN (never zero-filled)."),
+    "imd_band": ("static", "Recorded Index of Multiple Deprivation band. Missing values stay undefined in the feature table."),
     "imd_band_missing": ("static", "1 if imd_band was absent at enrolment, else 0 (explicit missingness indicator)."),
     "age_band": ("static", "Age band at enrolment."),
     "disability": ("static", "Declared disability flag (Y/N)."),
     "num_of_prev_attempts": ("static", "Number of previous attempts at this module, at enrolment."),
     "studied_credits": ("static", "Credits the student is studying in this presentation, at enrolment."),
     # --- registration ------------------------------------------------------
-    "registration_day": ("registration", "Registration day relative to course start (negative = before start). NaN when absent in OULAD (45 enrolments)."),
+    "registration_day": ("registration", "Registration day relative to course start (negative = before start). Undefined when no registration day is recorded."),
     "registration_days_before_start": ("registration", "-registration_day; positive means registered early. NaN when registration day is missing."),
     "registered_after_course_start": ("registration", "1 if the student registered on/after day 0 of the presentation."),
     "days_since_registration_at_cutoff": ("registration", "cutoff_day - registration_day: how long the student had been registered by the cutoff. NaN if unknown or negative."),
@@ -162,7 +164,7 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
     "n_assessments_submitted": ("assessment", "Of those, how many the student had submitted on or before the cutoff (banked results included)."),
     "n_assessments_banked": ("assessment", "Subset of the above carried over from a previous attempt (is_banked = 1)."),
     "n_assessments_graded": ("assessment", "Eligible submissions with a recorded score. OULAD has no grade-release timestamps, so these scores are treated as available by the cutoff."),
-    "n_assessments_unsubmitted": ("assessment", "n_assessments_due - n_assessments_submitted, i.e. missed by the cutoff. NOT imputed with a score of zero."),
+    "n_assessments_unsubmitted": ("assessment", "Due assessments minus distinct qualifying submitted assessments, floored at zero. No submission is counted here and does not create a score of zero."),
     "assessment_submission_rate": ("assessment", "n_assessments_submitted / n_assessments_due. NaN (not 0) when no assessment was due."),
     "assessment_graded_rate": ("assessment", "n_assessments_graded / n_assessments_due. NaN when no assessment was due."),
     "n_late_submissions": ("assessment", "Non-banked submissions handed in after their due date but on/before the cutoff."),
@@ -170,20 +172,20 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
     "mean_submission_delay_days": ("assessment", "Mean of (date_submitted - due_date) over non-banked submissions; negative = early."),
     "max_submission_delay_days": ("assessment", "Worst observed lateness in days among those submissions."),
     "days_since_last_submission": ("assessment", "cutoff_day - latest submission day observed by the cutoff. NaN when nothing was submitted."),
-    "mean_score": ("assessment", "Mean score (0-100) over assessments graded by the cutoff. NaN when nothing was graded."),
-    "min_score": ("assessment", "Lowest score graded by the cutoff."),
-    "max_score": ("assessment", "Highest score graded by the cutoff."),
+    "mean_score": ("assessment", "Mean of recorded scores on assessments due and submitted by the cutoff, including eligible banked scores and genuine zeros. Undefined with no recorded score. Grade-release dates are unavailable."),
+    "min_score": ("assessment", "Lowest recorded score among assessments due and submitted by the cutoff."),
+    "max_score": ("assessment", "Highest recorded score among assessments due and submitted by the cutoff."),
     "std_score": ("assessment", "Population std of scores; NaN when fewer than two assessments were graded."),
     "weighted_mean_score": ("assessment", "Score weighted by OULAD 'weight', normalised WITHIN assessment type (see report: OULAD weight is within-type, not a share of the final mark)."),
-    "first_score": ("assessment", "Score of the earliest-due assessment graded by the cutoff."),
-    "latest_score": ("assessment", "Score of the most recently due assessment graded by the cutoff."),
+    "first_score": ("assessment", "Recorded score of the earliest-due assessment submitted by the cutoff with a recorded score."),
+    "latest_score": ("assessment", "Recorded score of the latest-due assessment submitted by the cutoff with a recorded score."),
     "score_change": ("assessment", "latest_score - first_score when at least two assessments were graded, else NaN."),
     "has_assessment_due": ("assessment", "1 if any assessment of this presentation was due by the cutoff."),
     "has_graded_assessment": ("assessment", "1 if any eligible submission has a recorded score, treated as available by the cutoff."),
     # --- VLE activity (window: date <= cutoff) -----------------------------
-    "vle_clicks_total": ("vle", "Sum of recorded platform interactions (sum_click) on days <= cutoff, including pre-course days. This is NOT study time in hours."),
+    "vle_clicks_total": ("vle", "Sum of recorded VLE clicks (sum_click) on days through the cutoff inclusive, including pre-course days. Measures logged interactions only."),
     "vle_clicks_precourse": ("vle", "Clicks recorded before day 0 of the presentation."),
-    "vle_active_days": ("vle", "Number of distinct days with at least one recorded click."),
+    "vle_active_days": ("vle", "Distinct days with a VLE log row through the cutoff inclusive, including pre-course days. Zero with no qualifying log rows."),
     "vle_active_weeks": ("vle", "Number of distinct 7-day blocks (including pre-course weeks) with at least one recorded click."),
     "vle_distinct_sites": ("vle", "Number of distinct VLE resources (id_site) touched."),
     "vle_clicks_per_active_day": ("vle", "vle_clicks_total / vle_active_days. NaN when there is no activity."),
@@ -201,8 +203,8 @@ FEATURE_DOC: Dict[str, Tuple[str, str]] = {
     "vle_click_change_last7": ("vle", "vle_clicks_last7d - vle_clicks_prev7d; short-term engagement trend."),
     "vle_click_share_last7": ("vle", "vle_clicks_last7d / vle_clicks_total. NaN when total clicks are 0."),
     "vle_weekly_slope": ("vle", "OLS slope of clicks per course week over weeks 0..k-1 (positive = rising engagement)."),
-    "vle_days_since_last_activity": ("vle", "cutoff_day - day of last recorded click. Large values indicate disengagement. NaN when never active."),
-    "has_vle_activity": ("vle", "1 if the student has any recorded interaction by the cutoff. Absence of rows in studentVle means zero recorded activity (the log is the complete record of the platform)."),
+    "vle_days_since_last_activity": ("vle", "Cutoff day minus the latest day with a VLE log row, including pre-course days. Undefined when no log row qualifies."),
+    "has_vle_activity": ("vle", "1 when the sum of recorded VLE clicks through the cutoff is positive, otherwise 0."),
     # --- target ------------------------------------------------------------
     "final_result": ("target", "OULAD-supplied final outcome (Pass/Fail/Withdrawn/Distinction). TARGET SOURCE — never a predictor."),
     "target_at_risk": ("target", "Derived binary label: 1 if final_result is Fail or Withdrawn, else 0. Derived by this pipeline, not supplied by OULAD."),
@@ -232,6 +234,11 @@ def feature_manifest_metadata(columns: List[str]) -> Dict[str, dict]:
         if description:
             descriptions[column] = description
     return {"feature_groups": groups, "feature_descriptions": descriptions}
+
+
+def metadata_only_columns(columns: Iterable[str]) -> List[str]:
+    """Columns kept for context without entering the trained predictor set."""
+    return [column for column in columns if feature_definition(column)[0] == "metadata"]
 
 
 class RawDataError(RuntimeError):
@@ -413,7 +420,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
                    help="Rows per chunk when streaming studentVle.csv.")
     p.add_argument("--skip-diagnostics", action="store_true",
                    help="Skip the multi-cutoff sensitivity table (faster).")
-    return p.parse_args(argv)
+    p.add_argument("--diagnostics-only", action="store_true",
+                   help="Write only cutoff_diagnostics_v2.csv for the five reference cutoffs.")
+    args = p.parse_args(argv)
+    if args.diagnostics_only and args.skip_diagnostics:
+        p.error("--diagnostics-only cannot be used with --skip-diagnostics")
+    return args
 
 
 def validate_raw_files(source: RawSource) -> pd.DataFrame:
@@ -573,6 +585,7 @@ def stream_student_vle(source: "RawSource", cutoff: int, chunk_size: int,
     enrols_seen: set[Tuple[str, str, int]] = set()
     rows_by_cutoff = {c: 0 for c in sorted(set(CUTOFF_CANDIDATES + [cutoff]))}
     clicks_by_cutoff = {c: 0 for c in sorted(set(CUTOFF_CANDIDATES + [cutoff]))}
+    total_clicks = 0
 
     def _vle_chunks():
         # one open handle, closed automatically when the generator is exhausted
@@ -597,6 +610,7 @@ def stream_student_vle(source: "RawSource", cutoff: int, chunk_size: int,
 
         dates = chunk["date"].to_numpy()
         clicks = chunk["sum_click"].to_numpy()
+        total_clicks += int(clicks.sum(dtype=np.int64))
         for c in rows_by_cutoff:
             mask = dates <= c
             rows_by_cutoff[c] += int(mask.sum())
@@ -667,6 +681,7 @@ def stream_student_vle(source: "RawSource", cutoff: int, chunk_size: int,
         "module_presentations": len(modpres),
         "rows_by_cutoff": {str(k): v for k, v in rows_by_cutoff.items()},
         "clicks_by_cutoff": {str(k): v for k, v in clicks_by_cutoff.items()},
+        "total_clicks": total_clicks,
         "relationship": ("One row per (module, presentation, student, VLE resource, day) "
                          "*intended*; in practice the key is not unique (see duplicates). "
                          "sum_click is an additive interaction count."),
@@ -1003,6 +1018,13 @@ def build_static_features(info: pd.DataFrame) -> pd.DataFrame:
 # 6. Assembly, exclusions and leakage guards
 # --------------------------------------------------------------------------- #
 
+def enrolment_exclusion_masks(registration: pd.DataFrame, cutoff: int) -> Tuple[pd.Series, pd.Series]:
+    """Return the withdrawal and late-registration conditions on the enrolment spine."""
+    withdrawal = registration["date_unregistration"]
+    registration_day = registration["date_registration"]
+    return withdrawal.notna() & withdrawal.le(cutoff), registration_day.notna() & registration_day.gt(cutoff)
+
+
 def assemble(raw: Dict[str, pd.DataFrame], cutoff: int, chunk_size: int,
              source: "RawSource") -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     info, reg, courses = raw["studentInfo.csv"], raw["studentRegistration.csv"], raw["courses.csv"]
@@ -1015,8 +1037,7 @@ def assemble(raw: Dict[str, pd.DataFrame], cutoff: int, chunk_size: int,
     # ---- exclusions decided BEFORE any feature is computed -----------------
     # left-merge from the enrolment spine so row order stays aligned with it
     reg_chk = enrolment_keys.merge(reg, on=ENROLMENT_KEY, how="left", validate="one_to_one")
-    withdrawn = reg_chk["date_unregistration"].notna() & (reg_chk["date_unregistration"] <= cutoff)
-    late_reg = reg_chk["date_registration"].notna() & (reg_chk["date_registration"] > cutoff)
+    withdrawn, late_reg = enrolment_exclusion_masks(reg_chk, cutoff)
 
     excl = pd.DataFrame({
         "code_module": reg_chk["code_module"],
@@ -1172,45 +1193,81 @@ def run_checks(df: pd.DataFrame, cutoff: int, meta: Dict[str, Any]) -> pd.DataFr
 
 def cutoff_diagnostics(raw: Dict[str, pd.DataFrame], vle_prof: Dict[str, Any],
                        cutoffs: Iterable[int]) -> pd.DataFrame:
-    """Quantify the trade-off behind the chosen cutoff, from the real data."""
-    info, reg = raw["studentInfo.csv"], raw["studentRegistration.csv"]
-    catalog, _ = build_assessment_catalog(raw["assessments.csv"], raw["courses.csv"])
-    sa = raw["studentAssessment.csv"]
-    total_clicks = float(sum(vle_prof["clicks_by_cutoff"].values()))
+    """Describe changing enrolment cohorts and the fixed recorded VLE window."""
+    presentation_key = ENROLMENT_KEY[:2]
+    spine = raw["studentInfo.csv"][ENROLMENT_KEY].merge(
+        raw["studentRegistration.csv"], on=ENROLMENT_KEY, how="left", validate="one_to_one",
+    )
+    presentations = spine[presentation_key].drop_duplicates().merge(
+        raw["courses.csv"], on=presentation_key, how="left", validate="one_to_one",
+    )
+    lengths = presentations["module_presentation_length"]
+    if lengths.isna().any():
+        raise RawDataError("A represented module-presentation has no scheduled course length.")
+    catalog = raw["assessments.csv"][["id_assessment", *presentation_key, "date"]].merge(
+        presentations[presentation_key], on=presentation_key, validate="many_to_one",
+    )
+    recorded = raw["studentAssessment.csv"].loc[lambda sa: sa["score"].notna()].merge(
+        catalog, on="id_assessment", validate="many_to_one",
+    )
+    total_clicks = vle_prof["total_clicks"]
     rows = []
-    n_enrol = len(info)
     for c in cutoffs:
-        withdrawn = int(((reg["date_unregistration"].notna()) & (reg["date_unregistration"] <= c)).sum())
-        late = int(((reg["date_registration"].notna()) & (reg["date_registration"] > c)).sum())
-        cohort = n_enrol - withdrawn - late
-
-        due = catalog.loc[catalog["date"].notna() & (catalog["date"] <= c)]
-        due_pres = set(map(tuple, due[["code_module", "code_presentation"]].drop_duplicates().values))
-        all_pres = set(map(tuple, info[["code_module", "code_presentation"]].drop_duplicates().values))
-
-        obs = sa.merge(due[["id_assessment", "code_module", "code_presentation"]],
-                       on="id_assessment", how="inner")
-        obs = obs.loc[obs["date_submitted"] <= c]
-        n_graded_per_enrol = (obs.loc[obs["score"].notna()]
-                              .groupby(["code_module", "code_presentation", "id_student"]).size())
-        keys = info[ENROLMENT_KEY].merge(
-            n_graded_per_enrol.rename("n").reset_index(),
-            on=ENROLMENT_KEY, how="left").fillna({"n": 0})
-
-        clicks = vle_prof["clicks_by_cutoff"].get(str(c))
+        withdrawn, late = enrolment_exclusion_masks(spine, c)
+        excluded = withdrawn | late
+        eligible = spine.loc[~excluded, ENROLMENT_KEY]
+        graded = recorded.loc[recorded["date"].le(c) & recorded["date_submitted"].le(c)].merge(
+            eligible, on=ENROLMENT_KEY, validate="many_to_one",
+        )
+        due_presentations = catalog.loc[catalog["date"].le(c), presentation_key].drop_duplicates()
+        n_eligible = len(eligible)
+        n_with_grade = len(graded[ENROLMENT_KEY].drop_duplicates())
+        clicks = vle_prof["clicks_by_cutoff"][str(c)]
+        if not 0 <= clicks <= total_clicks:
+            raise RawDataError("Cumulative clicks must be between zero and the full-log click total.")
+        remaining = (lengths - c).clip(lower=0)
         rows.append({
             "cutoff_day": c,
-            "cohort_after_exclusions": cohort,
-            "presentations_with_assessment": len(due_pres),
-            "presentations_total": len(all_pres),
-            "pct_enrolments_with_ge1_graded": round(100 * (keys["n"] >= 1).mean(), 1),
-            "mean_graded_assessments": round(keys["n"].mean(), 2),
-            "vle_rows_in_window_pct": None if not vle_prof["rows_by_cutoff"].get(str(c)) else
-                round(100 * vle_prof["rows_by_cutoff"][str(c)] / vle_prof["rows"], 1),
-            "vle_clicks_in_window_pct": None if clicks is None else
-                round(100 * clicks / max(total_clicks, 1), 1),
+            "original_enrolments": len(spine),
+            "eligible_enrolments": n_eligible,
+            "withdrawal_exclusions": int(withdrawn.sum()),
+            "late_registration_exclusions": int(late.sum()),
+            "overlapping_exclusions": int((withdrawn & late).sum()),
+            "excluded_enrolments": int(excluded.sum()),
+            "eligible_with_recorded_grade": n_with_grade,
+            "qualifying_recorded_grades": len(graded),
+            "pct_eligible_with_recorded_grade": round(100 * n_with_grade / n_eligible, 4) if n_eligible else None,
+            "mean_recorded_grades_per_eligible": round(len(graded) / n_eligible, 6) if n_eligible else None,
+            "presentations_with_due_assessment": len(due_presentations),
+            "presentations_total": len(presentations),
+            "vle_clicks_through_cutoff": clicks,
+            "vle_clicks_full_log": total_clicks,
+            "pct_full_log_clicks_through_cutoff": round(100 * clicks / total_clicks, 4) if total_clicks else None,
+            "vle_first_logged_day": vle_prof["date_min"],
+            "vle_last_logged_day": vle_prof["date_max"],
+            "scheduled_days_remaining_median": remaining.median() if len(remaining) else None,
+            "scheduled_days_remaining_min": remaining.min() if len(remaining) else None,
+            "scheduled_days_remaining_max": remaining.max() if len(remaining) else None,
         })
     return pd.DataFrame(rows)
+
+
+def cutoff_vle_profile(source: RawSource, cutoffs: Iterable[int], chunk_size: int) -> Dict[str, Any]:
+    """Scan only dates and click counts once, with no feature construction."""
+    daily: Counter = Counter()
+    with source.open("studentVle.csv") as stream:
+        for chunk in pd.read_csv(stream, usecols=["date", "sum_click"],
+                                 dtype={"date": "int64", "sum_click": "int64"}, chunksize=chunk_size):
+            if chunk["sum_click"].lt(0).any():
+                raise RawDataError("Negative VLE click counts invalidate cutoff coverage.")
+            daily.update(chunk.groupby("date")["sum_click"].sum().to_dict())
+    return {
+        "total_clicks": sum(daily.values()),
+        "clicks_by_cutoff": {str(c): sum(clicks for day, clicks in daily.items() if day <= c)
+                             for c in cutoffs},
+        "date_min": min(daily, default=None),
+        "date_max": max(daily, default=None),
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -1343,14 +1400,15 @@ def build_quality_report(profiles: List[Dict[str, Any]], df: pd.DataFrame, meta:
 
     # 4. cutoff
     L.append("## 4. Prediction cutoff: the trade-off\n")
-    L.append("The cutoff is the last course day included in features. Earlier = more useful warning, "
-             "but fewer assessment results exist. This table is computed from the raw data:\n")
+    L.append("The table describes the availability of recorded data at candidate cutoffs. "
+             "It does not compare model performance or measure whether an intervention works.\n")
     if diag is not None:
         L.append(to_md_table(diag))
-    L.append(f"\n**Chosen cutoff: day {cutoff}** (about {cutoff}/270 ≈ {round(100*cutoff/270)}% of a "
-             "presentation). At this point the course has ~"
-             f"{round(100*(1-cutoff/270))}% of its length still ahead, which is genuinely early-warning, "
-             "and most enrolments already have VLE signal. Consequences are documented rather than hidden:\n")
+    L.append(f"\n**Selected cutoff: day {cutoff}.** Assessment statistics use each cutoff's eligible "
+             "enrolments, including those without a due assessment in the denominator. Recorded VLE "
+             "shares use the same full log at every cutoff and include pre-course days. They are "
+             "retrospective descriptions. Scheduled days remaining weight each represented "
+             "module-presentation equally.\n")
     L.append("- Some presentations (EEE, GGG) have **no assessment due by day 28**, so their assessment "
              "features are structurally absent (NaN) and `has_assessment_due = 0`; this is preserved "
              "explicitly instead of being filled with zeros.\n")
@@ -1360,9 +1418,10 @@ def build_quality_report(profiles: List[Dict[str, Any]], df: pd.DataFrame, meta:
     # 5. target & leakage
     L.append("## 5. Prediction target and leakage control\n")
     L.append(f"- **Unit predicted:** one student-course-presentation enrolment (grain of `{out_name}`).")
-    L.append(f"- **Observation window:** course days −∞ … {cutoff} (pre-course access included; it is known before the cutoff).")
+    L.append(f"- **Cumulative tabular VLE window:** all recorded course-relative days through day {cutoff}, including pre-course days.")
     L.append(f"- **Prediction cutoff:** day {cutoff}.")
-    L.append(f"- **Outcome period:** days {cutoff+1} … course end (234–269 days, from `courses.csv`).")
+    L.append(f"- **Outcome period:** after day {cutoff}. Scheduled course lengths in the retained cohort "
+             f"range from {df['course_length_days'].min()} to {df['course_length_days'].max()} days (`courses.csv`).")
     L.append("- **Label:** `target_at_risk = 1` if `final_result ∈ {Fail, Withdrawn}`, else 0. "
              "`final_result` is supplied by OULAD; the binary risk category is **derived here**.")
     L.append(f"- **Prevalence in the processed cohort:** {100*df['target_at_risk'].mean():.1f}% at-risk "
@@ -1371,7 +1430,7 @@ def build_quality_report(profiles: List[Dict[str, Any]], df: pd.DataFrame, meta:
     L.append("| Rule | Enforcement |\n|---|---|")
     for k, v in FORBIDDEN_PREDICTORS.items():
         L.append(f"| `{k}` may not be a predictor | {v} |")
-    L.append("| Assessment results only if due **and** submitted by the cutoff | window filter in `build_assessment_features` |")
+    L.append("| Assessment results only if due **and** submitted by the cutoff | window filter in `build_assessment_features`. The recorded scores are assumed available because OULAD supplies no grade-release timestamps. |")
     L.append("| No withdrawal after the cutoff as a feature | only `date_unregistration <= cutoff` is used, and only to exclude rows |")
     L.append("| Course-design metadata may be used in full | the assessment schedule, due dates, weights, course length and VLE resource catalogue are published before day 0; only *student-generated* records are windowed. `weighted_mean_score` therefore depends on the whole schedule, which is intended and is covered by the leakage test |")
     L.append("| No fitting of imputers/scalers on the full dataset | this milestone only *derives* features; no learned transformation is applied. Scaling/imputation will be fitted inside the training split in Milestone 2 |")
@@ -1502,6 +1561,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     raw_dir = args.raw_dir.resolve()
     processed_dir = args.processed_dir.resolve()
     reports_dir = args.reports_dir.resolve()
+    if args.diagnostics_only:
+        with RawSource(raw_dir) as source:
+            raw = {}
+            for name in ("studentInfo.csv", "studentRegistration.csv", "courses.csv",
+                         "assessments.csv", "studentAssessment.csv"):
+                with source.open(name) as stream:
+                    raw[name] = pd.read_csv(stream, usecols=REQUIRED_COLUMNS[name])
+            profile = cutoff_vle_profile(source, CUTOFF_CANDIDATES, args.chunk_size)
+        diag = cutoff_diagnostics(raw, profile, CUTOFF_CANDIDATES)
+        processed_dir.mkdir(parents=True, exist_ok=True)
+        path = processed_dir / CUTOFF_DIAGNOSTICS_FILENAME
+        diag.to_csv(path, index=False)
+        log(f"wrote {rel(path)} ({len(diag)} cutoff rows)")
+        return 0
     processed_dir.mkdir(parents=True, exist_ok=True)
     reports_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1586,7 +1659,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     diag = None
     if not args.skip_diagnostics:
         diag = cutoff_diagnostics(raw, meta["vle_profile"], CUTOFF_CANDIDATES)
-        diag_path = processed_dir / "cutoff_diagnostics.csv"
+        diag_path = processed_dir / CUTOFF_DIAGNOSTICS_FILENAME
         diag.to_csv(diag_path, index=False)
         log(f"wrote {rel(diag_path)}")
 
@@ -1604,7 +1677,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                    "source_column": "final_result",
                    "prevalence": round(float(df["target_at_risk"].mean()), 4)},
         "id_columns": ["code_module", "code_presentation", "id_student", "cutoff_day"],
-        "metadata_columns": ["course_length_days", "days_cutoff_to_course_end"],
+        "metadata_columns": metadata_only_columns(df.columns),
         "target_columns": ["final_result", "target_at_risk"],
         "feature_columns": feature_columns(df),
         "forbidden_predictors": FORBIDDEN_PREDICTORS,

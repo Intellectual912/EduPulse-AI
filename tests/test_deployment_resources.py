@@ -48,9 +48,31 @@ def test_health_preserves_core_fields_and_reports_missing_deployment_resources(d
         },
     }
     assert availability["cutoff_diagnostics"] == {"file_present": False, "table_loaded": False}
+    assert availability["cutoff_diagnostics_v2"] == {"file_present": False, "table_loaded": False}
     assert availability["cn_diagnostics"] == {"concept_catalog_present": False, "question_bank_present": False}
     assert availability["rag_index"] == {"chunks_present": False, "embeddings_present": False}
     assert client.get("/api/cutoff-diagnostics").json()["table"] == []
+
+
+def test_corrected_cutoff_is_additive_and_serializes_undefined_values(deployment):
+    client, legacy, _, _ = deployment
+    legacy.write_text("cutoff_day,pct_enrolments_with_ge1_graded\n28,62.8\n", encoding="utf-8")
+    corrected = legacy.with_name("cutoff_diagnostics_v2.csv")
+    corrected.write_text(
+        "cutoff_day,eligible_enrolments,eligible_with_recorded_grade,pct_eligible_with_recorded_grade\n"
+        "14,0,0,\n28,27522,20067,72.9126\n",
+        encoding="utf-8",
+    )
+    server.load_data()
+    result = client.get("/api/cutoff-diagnostics").json()
+    assert result["table"] == [{"cutoff_day": 28, "pct_enrolments_with_ge1_graded": 62.8}]
+    assert result["corrected"]["version"] == 2
+    assert result["corrected"]["table"][0]["pct_eligible_with_recorded_grade"] is None
+    assert result["corrected"]["table"][1]["pct_eligible_with_recorded_grade"] == 72.9126
+    health = client.get("/api/health").json()
+    assert health["resource_availability"]["cutoff_diagnostics_v2"] == {
+        "file_present": True, "table_loaded": True,
+    }
 
 
 def test_health_distinguishes_cutoff_file_presence_from_loaded_rows(deployment):

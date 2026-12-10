@@ -2,7 +2,7 @@
 
 _Generated automatically by `src/preprocess.py` on 2026-10-20 09:59 UTC from the actual raw files. Cutoff = course day 28._
 
-Every number below was computed from the files in `data/raw/`; nothing is illustrative.
+Every number below was computed from the files in `data/raw/`. The cutoff table and feature dictionary are historical Milestone 1 outputs. Use the current manifest and [Phase 1 cutoff methodology](cutoff_diagnostics_methodology.md) for corrected scientific definitions and diagnostic figures.
 
 ## 1. File inventory and checksums
 
@@ -320,9 +320,9 @@ Source: OULAD (Kuzilek, Hlosta & Zdrahal, 2017), CC BY 4.0, retrieved from the a
 
 7. **OULAD contains no concept or question-level labels.** Assessments are whole TMA/CMA/Exam units; there is no item bank, no concept tag and no prerequisite graph. Concept-level mastery tracking (faculty Feature 2) therefore cannot be implemented from this dataset as-is — see §8.
 
-## 4. Prediction cutoff: the trade-off
+## 4. Historical cutoff diagnostics (v1)
 
-The cutoff is the last course day included in features. Earlier = more useful warning, but fewer assessment results exist. This table is computed from the raw data:
+The historical table is preserved for reproducibility. Its assessment statistics use all original enrolments, alongside a separately counted eligible cohort. Its cumulative click denominator sums overlapping windows and should not be used as an activity share. [Corrected diagnostics](cutoff_diagnostics_methodology.md)
 
 | cutoff_day | cohort_after_exclusions | presentations_with_assessment | presentations_total | pct_enrolments_with_ge1_graded | mean_graded_assessments | vle_rows_in_window_pct | vle_clicks_in_window_pct |
 |---|---|---|---|---|---|---|---|
@@ -333,9 +333,9 @@ The cutoff is the last course day included in features. Earlier = more useful wa
 | 56 | 26513 | 19 | 22 | 72.3 | 1.38 | 40.7 | 29.1 |
 
 
-**Chosen cutoff: day 28** (about 28/270 ≈ 10% of a presentation). At this point the course has ~90% of its length still ahead, which is genuinely early-warning, and most enrolments already have VLE signal. Consequences are documented rather than hidden:
+**Chosen cutoff: day 28.** The historical selection was based on descriptive data availability and scheduled time remaining. It did not compare predictive performance or measure intervention effects.
 
-- Some presentations (EEE, GGG) have **no assessment due by day 28**, so their assessment features are structurally absent (NaN) and `has_assessment_due = 0`; this is preserved explicitly instead of being filled with zeros.
+- Some presentations (EEE, GGG) have **no assessment due by day 28**. Their assessment counts are zero, score and due-based rate features are undefined, and `has_assessment_due = 0`.
 
 - `--cutoff` is a first-class parameter; the November model can re-run at 42/56 days and compare, because every downstream artefact records `cutoff_day`.
 

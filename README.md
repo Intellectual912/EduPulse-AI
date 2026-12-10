@@ -169,26 +169,27 @@ produces one cutoff, so that multi-cutoff datasets can be stacked later without 
 | Element | Choice |
 |---|---|
 | **Unit predicted** | one student-course-presentation enrolment |
-| **Observation window** | course days −∞ … **28** (pre-course VLE activity included; it is known before day 0) |
-| **Prediction cutoff** | **day 28** (~10% into a 234–269-day presentation) |
-| **Outcome period** | days 29 … course end (~90% of the course still ahead) |
+| **Cumulative tabular VLE window** | All recorded days through **28**, including pre-course activity |
+| **Weekly VLE and LSTM windows** | Four complete weeks across days **0–27** |
+| **Prediction cutoff** | **day 28** |
+| **Outcome period** | After day 28 through the final course outcome |
 | **Label** | `target_at_risk` = 1 if `final_result ∈ {Fail, Withdrawn}`, else 0 |
 | **Label source** | OULAD `final_result` — **derived** into a binary risk category by this pipeline |
 
-**Why day 28?** Measured, not guessed (`data/processed/cutoff_diagnostics.csv`):
+The prototype uses day 28 based on descriptive data availability and scheduled time remaining.
 
-| Cutoff | Presentations with an assessment due | Enrolments with ≥1 graded result | Mean graded assessments |
+| Cutoff | Presentations with an assessment due | Eligible enrolments with a recorded grade | Mean recorded grades per eligible enrolment |
 |---|---|---|---|
-| 14 | 1 / 22 | 3.3 % | 0.03 |
-| 21 | 11 / 22 | 42.3 % | 0.42 |
-| **28** | **16 / 22** | **62.8 %** | **0.66** |
-| 42 | 19 / 22 | 71.6 % | 0.88 |
-| 56 | 19 / 22 | 72.3 % | 1.38 |
+| 14 | 1 / 22 | 3.85% | 0.039 |
+| 21 | 11 / 22 | 48.64% | 0.486 |
+| **28** | **16 / 22** | **72.91%** | **0.762** |
+| 42 | 19 / 22 | 83.70% | 1.027 |
+| 56 | 19 / 22 | 84.67% | 1.643 |
 
-Day 28 is the earliest point at which most presentations have produced gradeable evidence while
-~90% of the course remains ahead. Day 56 gives a stronger model but leaves only three quarters of
-the course to intervene. The saved and served models in this repository use day 28.
-The cutoff parameter supports other observation windows for offline analysis.
+The saved and served models use day 28. Scheduled time remaining at that cutoff has a median of
+233.5 days, ranging from 206 to 241 across the 22 equally weighted module-presentations.
+Relative predictive performance at the alternative cutoffs and the effectiveness of an intervention
+have not been established. [Diagnostic definitions and reproduction command](reports/cutoff_diagnostics_methodology.md)
 
 ### How leakage is prevented
 
@@ -212,22 +213,21 @@ The cutoff parameter supports other observation windows for offline analysis.
 ## Feature catalogue
 
 63 predictors in four families. `data/processed/feature_manifest.json` holds the authoritative
-machine-readable list; `reports/data_quality_report.md` §10 documents every column.
+machine-readable list and current predictor definitions.
 
 | Family | n | Examples |
 |---|---|---|
 | **Static enrolment attributes** | 9 | `gender`, `region`, `highest_education`, `imd_band` (+ `imd_band_missing`), `age_band`, `disability`, `num_of_prev_attempts`, `studied_credits` |
-| **Registration** | 5 | `registration_day`, `registration_days_before_start`, `registered_after_course_start`, `days_since_registration_at_cutoff`, `registration_date_missing` |
+| **Registration and course timing** | 6 | `days_cutoff_to_course_end`, `registration_day`, `registration_days_before_start`, `registered_after_course_start`, `days_since_registration_at_cutoff`, `registration_date_missing` |
 | **Assessment (windowed)** | 22 | `n_assessments_due`, `n_assessments_submitted`, `n_assessments_graded`, `n_assessments_unsubmitted`, `assessment_submission_rate`, `n_late_submissions`, `late_submission_rate`, `mean_submission_delay_days`, `max_submission_delay_days`, `days_since_last_submission`, `mean_score`, `min_score`, `max_score`, `std_score`, `weighted_mean_score`, `first_score`, `latest_score`, `score_change`, `has_assessment_due`, `has_graded_assessment`, `n_assessments_banked`, `assessment_graded_rate` |
-| **VLE activity (windowed)** | 22 | `vle_clicks_total`, `vle_clicks_precourse`, `vle_active_days`, `vle_active_weeks`, `vle_distinct_sites`, `vle_clicks_per_active_day`, `vle_activity_group_count`, `vle_clicks_{forum,content,quiz,collab,wiki,home,other}`, `vle_forum_share`, `vle_clicks_last7d`, `vle_clicks_prev7d`, `vle_click_change_last7`, `vle_click_share_last7`, `vle_weekly_slope`, `vle_days_since_last_activity`, `has_vle_activity`, `vle_clicks_wk0…wk3` |
+| **VLE activity (windowed)** | 26 | `vle_clicks_total`, `vle_clicks_precourse`, `vle_active_days`, `vle_active_weeks`, `vle_distinct_sites`, `vle_clicks_per_active_day`, `vle_activity_group_count`, `vle_clicks_{forum,content,quiz,collab,wiki,home,other}`, `vle_forum_share`, `vle_clicks_last7d`, `vle_clicks_prev7d`, `vle_click_change_last7`, `vle_click_share_last7`, `vle_weekly_slope`, `vle_days_since_last_activity`, `has_vle_activity`, `vle_clicks_wk0…wk3` |
 
 Non-predictors carried for traceability: `code_module`, `code_presentation`, `id_student`,
-`cutoff_day`, `course_length_days`, `days_cutoff_to_course_end`, `final_result`, `target_at_risk`.
+`cutoff_day`, `course_length_days`, `final_result`, `target_at_risk`.
 
 ### Two definitions worth remembering
 
-* **`sum_click` is a count of recorded platform interactions, not study hours.** No feature in this
-  project is called or interpreted as "study time".
+* **`sum_click` counts recorded VLE interactions.** It provides no direct measure of study duration, attendance, logins, or learning.
 * **A missing score is not a zero.** Only 173 of 173,912 submission rows have no score; those stay
   `NaN`. Unsubmitted assessments are counted in `n_assessments_unsubmitted` rather than scored 0.
 
@@ -240,7 +240,8 @@ Non-predictors carried for traceability: `code_module`, `code_presentation`, `id
 | `data/processed/student_features.csv` | 27,522 × 70 | the feature table at the documented grain |
 | `data/processed/feature_manifest.json` | — | grain, target definition, feature groups, per-column descriptions, raw-file SHA-256s, environment |
 | `data/processed/assessment_catalog.csv` | 206 | assessment metadata + `weight_type_normalised` |
-| `data/processed/cutoff_diagnostics.csv` | 5 | the cutoff trade-off table above |
+| `data/processed/cutoff_diagnostics.csv` | 5 | preserved legacy cutoff table |
+| `data/processed/cutoff_diagnostics_v2.csv` | 5 | corrected eligible-cohort, cumulative VLE, and scheduled-duration diagnostics. Generate with `python -B -m src.preprocess --diagnostics-only` |
 | `data/processed/excluded_records.csv` | 5,071 | every excluded enrolment + reason + offending date |
 | `reports/data_quality_report.md` | — | generated report: profiling, semantics, leakage rules, ledger, feature dictionary |
 | `reports/figures/*.png` | 7 | figures exported by the executed notebook |

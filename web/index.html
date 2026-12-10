@@ -72,18 +72,18 @@
             <span class="hero-eyebrow">OULAD cohort overview</span>
             <h1 class="hero-heading">Early-Warning Student Academic Risk Classifier</h1>
             <p class="hero-desc">
-              Predicting students heading for academic difficulty at <strong>course day 28</strong> (~10% into the term), 
-              leaving ~90% (240+ days) of the semester for proactive, targeted Socratic intervention before course completion.
+              Estimating the risk of a final Fail or Withdrawn outcome at <strong>course day 28</strong>.
+              The intervention workflow is a prototype.
             </p>
           </div>
           <div class="hero-badges">
             <div class="stat-pill">
-              <span class="stat-label">Observation Window</span>
-              <span class="stat-value">Days 0–28</span>
+              <span class="stat-label">Cumulative VLE Window</span>
+              <span class="stat-value">Pre-course through day 28</span>
             </div>
             <div class="stat-pill highlight">
-              <span class="stat-label">Intervention Lead Time</span>
-              <span class="stat-value">~240 Days Remaining</span>
+              <span class="stat-label">Weekly LSTM Window</span>
+              <span class="stat-value">Four weeks, days 0–27</span>
             </div>
           </div>
         </div>
@@ -95,7 +95,7 @@
               <span class="kpi-title">Monitored Enrolments</span>
             </div>
             <div class="kpi-number" id="val-total-enrolments">27,522</div>
-            <div class="kpi-subtext">Post-cutoff valid cohort (5,055 pre-day 28 withdrawals excluded)</div>
+            <div class="kpi-subtext">Eligible at day 28 after withdrawal and late-registration exclusions</div>
           </div>
 
           <div class="kpi-card danger" id="kpi-at-risk">
@@ -103,7 +103,7 @@
               <span class="kpi-title">Historical Fail or Withdrawn</span>
             </div>
             <div class="kpi-number" id="val-at-risk-rate">44.1%</div>
-            <div class="kpi-subtext" id="val-at-risk-count">12,143 students (Fail: 7,037 + Withdrawn: 5,106)</div>
+            <div class="kpi-subtext" id="val-at-risk-count">12,143 enrolments (Fail: 7,037 + Withdrawn: 5,106)</div>
           </div>
 
           <div class="kpi-card success" id="kpi-on-track">
@@ -111,7 +111,7 @@
               <span class="kpi-title">Historical on-track outcomes</span>
             </div>
             <div class="kpi-number" id="val-on-track-rate">55.9%</div>
-            <div class="kpi-subtext" id="val-on-track-count">15,379 students (Pass: 12,356 + Distinction: 3,023)</div>
+            <div class="kpi-subtext" id="val-on-track-count">15,379 enrolments (Pass: 12,356 + Distinction: 3,023)</div>
           </div>
 
           <div class="kpi-card accent" id="kpi-features-count">
@@ -127,8 +127,8 @@
         <div class="glass-card section-card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Early Behavioral Footprint: Safe vs. At-Risk Students</h2>
-              <p class="card-subtitle">Empirical differences recorded strictly on or before course day 28</p>
+              <h2 class="card-title">Recorded Activity by Historical Outcome</h2>
+              <p class="card-subtitle">Enrolment-level means through day 28. Each mean uses defined values only.</p>
             </div>
           </div>
           <div class="comparative-grid" id="comparative-metrics-grid">
@@ -320,11 +320,11 @@
 
             <div class="slider-group">
               <div class="slider-header">
-                <label for="sim-active-days">Active Study Days (out of 28)</label>
+                <label for="sim-active-days">Recorded VLE Days (simulator range: 0–28)</label>
                 <span class="slider-val" id="val-sim-active-days">12</span>
               </div>
               <input type="range" id="sim-active-days" min="0" max="28" step="1" value="12">
-              <span class="slider-hint">Frequency of login days is a key habit persistence indicator.</span>
+              <span class="slider-hint">Use distinct days with a VLE record for this illustrative input.</span>
             </div>
 
             <div class="slider-group">
@@ -446,7 +446,7 @@
           <div>
             <h2 class="section-heading">Observation Window & Cutoff Diagnostics</h2>
             <p class="section-desc">
-              Why <strong>Day 28</strong> is the scientifically justified sweet spot for early intervention.
+              Descriptive evidence used to select <strong>day 28</strong> as the observation cutoff.
             </p>
           </div>
         </div>
@@ -454,10 +454,10 @@
         <div class="glass-card cutoff-rationale-card">
           <div class="rationale-header">
             <div>
-              <h3 class="rationale-title">The Fundamental Prediction Dilemma in Learning Analytics</h3>
+              <h3 class="rationale-title">Data availability and scheduled time remaining</h3>
               <p class="rationale-text">
-                Predicting earlier (e.g. Day 14) maximizes the remaining semester for tutor coaching, but students have submitted virtually no coursework. 
-                Predicting later (e.g. Day 56) yields higher accuracy, but 25% of the course has already elapsed, making it harder to rescue failing students.
+                Grade coverage uses eligible enrolments at each cutoff. The VLE share uses the fixed full OULAD activity log, including pre-course records.
+                Scheduled days remaining weight each module-presentation equally. Predictive performance across these cutoffs and intervention effectiveness remain untested.
               </p>
             </div>
           </div>
@@ -466,20 +466,20 @@
         <!-- Cutoff Table -->
         <div class="glass-card table-card" style="margin-bottom: 24px;">
           <div class="card-header">
-            <h3 class="card-title">Cutoff Diagnostics Matrix (`cutoff_diagnostics.csv`)</h3>
-            <span class="badge success">Empirically Verified</span>
+            <h3 class="card-title">Cutoff Diagnostics Matrix</h3>
+            <span class="badge">Descriptive statistics</span>
           </div>
           <div class="table-responsive" tabindex="0" role="region" aria-label="Scrollable cutoff diagnostics table">
             <table class="data-table cutoff-table">
               <thead>
                 <tr>
                   <th>Cutoff Day</th>
-                  <th>Cohort Size</th>
-                  <th>Modules with Due Work</th>
-                  <th>Enrolments with ≥1 Grade</th>
-                  <th>Mean Graded Work</th>
-                  <th>VLE Clicks in Window</th>
-                  <th>Intervention Runway</th>
+                  <th>Eligible Enrolments</th>
+                  <th>Presentations with Due Work</th>
+                  <th>Eligible with ≥1 Recorded Grade</th>
+                  <th>Mean Recorded Grades per Eligible Enrolment</th>
+                  <th>Share of Full-Log VLE Clicks</th>
+                  <th>Scheduled Days Left, Median (Range)</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -643,8 +643,8 @@
             </div>
 
             <div class="figure-item">
-              <img src="/figures/05_cutoff_tradeoff.png" alt="Cutoff Day Tradeoff" loading="lazy">
-              <div class="figure-caption">Figure 05: Predictive Window Tradeoff (Information Gain vs. Intervention Horizon)</div>
+              <img src="/figures/05_cutoff_tradeoff.png" alt="Historical cutoff chart using the original enrolment population" loading="lazy">
+              <div class="figure-caption">Figure 05: Legacy assessment coverage for all original enrolments. See Cutoff Window for eligible-cohort results.</div>
             </div>
 
             <div class="figure-item">

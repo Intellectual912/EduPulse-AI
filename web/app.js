@@ -146,14 +146,14 @@ function renderOverviewKPIs(data) {
   if (totalElem) totalElem.textContent = data.total_enrolments.toLocaleString();
   if (riskRateElem) riskRateElem.textContent = `${data.at_risk_prevalence}%`;
   if (riskCountElem) {
-    riskCountElem.textContent = `${data.at_risk_count.toLocaleString()} students (Fail: ${data.outcomes.Fail?.toLocaleString()} + Withdrawn: ${data.outcomes.Withdrawn?.toLocaleString()})`;
+    riskCountElem.textContent = `${data.at_risk_count.toLocaleString()} enrolments (Fail: ${data.outcomes.Fail?.toLocaleString()} + Withdrawn: ${data.outcomes.Withdrawn?.toLocaleString()})`;
   }
   if (onTrackRateElem) {
     const onTrackRate = (100 - data.at_risk_prevalence).toFixed(1);
     onTrackRateElem.textContent = `${onTrackRate}%`;
   }
   if (onTrackCountElem) {
-    onTrackCountElem.textContent = `${data.on_track_count.toLocaleString()} students (Pass: ${data.outcomes.Pass?.toLocaleString()} + Distinction: ${data.outcomes.Distinction?.toLocaleString()})`;
+    onTrackCountElem.textContent = `${data.on_track_count.toLocaleString()} enrolments (Pass: ${data.outcomes.Pass?.toLocaleString()} + Distinction: ${data.outcomes.Distinction?.toLocaleString()})`;
   }
 }
 
@@ -163,11 +163,11 @@ function renderComparativeGrid(comp) {
 
   const metrics = [
     { label: 'Avg VLE Clicks', key: 'vle_clicks_total', unit: '' },
-    { label: 'Avg Active Days', key: 'vle_active_days', unit: ' days' },
-    { label: 'Avg Assessment Score', key: 'mean_score', unit: ' / 100' },
-    { label: 'Submission Rate', key: 'submission_rate', unit: '%' },
-    { label: 'Days Since Activity', key: 'days_since_activity', unit: ' days' },
-    { label: 'Late Submission Rate', key: 'late_submission_rate', unit: '%' }
+    { label: 'Mean Recorded VLE Days', key: 'vle_active_days', unit: ' days' },
+    { label: 'Mean Recorded Score', key: 'mean_score', unit: ' / 100' },
+    { label: 'Mean Submission Rate', key: 'submission_rate', unit: '%' },
+    { label: 'Mean Days Since VLE Record', key: 'days_since_activity', unit: ' days' },
+    { label: 'Mean Late Submission Rate', key: 'late_submission_rate', unit: '%' }
   ];
 
   container.innerHTML = metrics.map(m => {
@@ -502,7 +502,7 @@ function renderStudentsTable(students) {
 
   tbody.innerHTML = students.map((s, index) => {
     const isRisk = s.target_at_risk === 1;
-    const scoreStr = (s.mean_score !== null && s.mean_score !== undefined) ? `${s.mean_score} / 100` : '<span style="color: var(--text-muted);">None due</span>';
+    const scoreStr = (s.mean_score !== null && s.mean_score !== undefined) ? `${s.mean_score} / 100` : '<span style="color: var(--text-muted);">No recorded score</span>';
     const inactiveStr = (s.vle_days_since_last_activity !== null && s.vle_days_since_last_activity !== undefined) ? `${s.vle_days_since_last_activity}d ago` : 'Never';
     const riskPill = `<span class="risk-pill ${isRisk ? 'at-risk' : 'safe'}">${s.final_result}</span>`;
 
@@ -712,7 +712,7 @@ async function initCutoffs() {
     if (!res.ok) throw new Error('Failed to load cutoffs');
     const data = await res.json();
 
-    renderCutoffTable(data.table);
+    renderCutoffTable(data.corrected?.table || []);
     renderCutoffCards(data.analysis?.comparisons || []);
   } catch (err) {
     console.error('Error initializing cutoffs:', err);
@@ -721,24 +721,28 @@ async function initCutoffs() {
 
 function renderCutoffTable(rows) {
   const tbody = document.getElementById('cutoff-table-body');
-  if (!tbody || !rows) return;
+  if (!tbody) return;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="loading-cell">Corrected cutoff diagnostics are unavailable.</td></tr>';
+    return;
+  }
+  const percent = value => value == null ? 'Unavailable' : `${value.toFixed(2)}%`;
 
   tbody.innerHTML = rows.map(r => {
     const isSelected = r.cutoff_day === 28;
-    const remainingDays = 268 - r.cutoff_day;
     const statusTag = isSelected
-      ? `<span class="badge success">Selected Benchmark</span>`
+      ? `<span class="badge success">Selected Cutoff</span>`
       : `<span class="badge">Reference Window</span>`;
 
     return `
       <tr style="${isSelected ? 'background: var(--blue-tint); font-weight: 600;' : ''}">
         <td><strong>Day ${r.cutoff_day}</strong></td>
-        <td>${r.cohort_after_exclusions?.toLocaleString()}</td>
-        <td>${r.presentations_with_assessment} / ${r.presentations_total}</td>
-        <td>${r.pct_enrolments_with_ge1_graded}%</td>
-        <td>${r.mean_graded_assessments}</td>
-        <td>${r.vle_clicks_in_window_pct}%</td>
-        <td>~${remainingDays} days remaining</td>
+        <td>${r.eligible_enrolments.toLocaleString()}</td>
+        <td>${r.presentations_with_due_assessment} / ${r.presentations_total}</td>
+        <td>${percent(r.pct_eligible_with_recorded_grade)}</td>
+        <td>${r.mean_recorded_grades_per_eligible?.toFixed(3) ?? 'Unavailable'}</td>
+        <td>${percent(r.pct_full_log_clicks_through_cutoff)}</td>
+        <td>${r.scheduled_days_remaining_median == null ? 'Unavailable' : `${r.scheduled_days_remaining_median} days (${r.scheduled_days_remaining_min}–${r.scheduled_days_remaining_max})`}</td>
         <td>${statusTag}</td>
       </tr>
     `;
@@ -1181,9 +1185,9 @@ function renderStudentDetail(data) {
           <div class="drawer-stat-val">${s.n_assessments_due || 0} due &bull; ${s.n_assessments_graded || 0} graded</div>
         </div>
         <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Mean Coursework Score</span>
-          <div class="drawer-stat-val" style="color: ${s.mean_score < 40 ? 'var(--accent-rose)' : 'var(--brand-cyan)'};">
-            ${s.mean_score !== null ? `${s.mean_score} / 100` : 'None Graded'}
+          <span class="drawer-stat-label">Mean Recorded Coursework Score</span>
+          <div class="drawer-stat-val" style="color: ${s.mean_score != null && s.mean_score < 40 ? 'var(--accent-rose)' : 'var(--brand-cyan)'};">
+            ${s.mean_score != null ? `${s.mean_score} / 100` : (s.n_assessments_due === 0 ? 'None due' : 'No recorded score')}
           </div>
         </div>
         <div class="drawer-stat-item">
@@ -1204,12 +1208,12 @@ function renderStudentDetail(data) {
           <div class="drawer-stat-val">${(s.vle_clicks_total || 0).toLocaleString()} clicks</div>
         </div>
         <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Active Study Days</span>
-          <div class="drawer-stat-val">${s.vle_active_days || 0} of 28 days</div>
+          <span class="drawer-stat-label">Recorded VLE Days (incl. pre-course)</span>
+          <div class="drawer-stat-val">${s.vle_active_days || 0} days</div>
         </div>
         <div class="drawer-stat-item">
-          <span class="drawer-stat-label">Days Inactive</span>
-          <div class="drawer-stat-val">${s.vle_days_since_last_activity !== null ? `${s.vle_days_since_last_activity} days ago` : 'Never'}</div>
+          <span class="drawer-stat-label">Days Since Last VLE Record</span>
+          <div class="drawer-stat-val">${s.vle_days_since_last_activity != null ? `${s.vle_days_since_last_activity} days` : 'No VLE record by cutoff'}</div>
         </div>
         <div class="drawer-stat-item">
           <span class="drawer-stat-label">Pre-Course Clicks</span>

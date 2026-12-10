@@ -181,6 +181,12 @@ def load_data():
         DATA["cutoff"] = pd.read_csv(CUTOFF_DIAGNOSTICS_PATH).to_dict(orient="records")
     else:
         DATA["cutoff"] = []
+    corrected_path = os.path.join(DATA_DIR, "cutoff_diagnostics_v2.csv")
+    if os.path.isfile(corrected_path):
+        rows = pd.read_csv(corrected_path)
+        DATA["cutoff_v2"] = rows.astype(object).where(rows.notna(), None).to_dict(orient="records")
+    else:
+        DATA["cutoff_v2"] = []
 
 load_data()
 
@@ -274,6 +280,10 @@ def health():
             "cutoff_diagnostics": {
                 "file_present": os.path.isfile(CUTOFF_DIAGNOSTICS_PATH),
                 "table_loaded": bool(DATA.get("cutoff")),
+            },
+            "cutoff_diagnostics_v2": {
+                "file_present": os.path.isfile(os.path.join(DATA_DIR, "cutoff_diagnostics_v2.csv")),
+                "table_loaded": bool(DATA.get("cutoff_v2")),
             },
             "cn_diagnostics": {
                 "concept_catalog_present": cn_diagnostic_service.CONCEPT_CATALOG_PATH.is_file(),
@@ -672,20 +682,32 @@ def get_student_detail(
 @app.get("/api/cutoff-diagnostics")
 def get_cutoff_diagnostics():
     records = DATA.get("cutoff", [])
+    corrected = DATA.get("cutoff_v2", [])
     explanation = {
         "selected_cutoff": 28,
-        "rationale": "Day 28 (~10% into the course) achieves the optimal trade-off: 62.8% of enrolments have at least one graded assessment and 16/22 course presentations have assessment data, while ~90% (240+ days) of the academic term remains ahead for timely tutor intervention.",
+        "rationale": "Day 28 was selected using descriptive data availability and the scheduled time remaining. Predictive performance across the five cutoffs and intervention effectiveness have not been established.",
         "comparisons": [
-            {"day": 14, "verdict": "Too Early", "issue": "Only 1 of 22 presentations has an assessment due; insufficient student performance signal."},
-            {"day": 21, "verdict": "Sub-optimal", "issue": "Only 42.3% of students have grades; 11/22 presentations lacking assessment."},
-            {"day": 28, "verdict": "Optimal (Milestone 1 Benchmark)", "issue": "Ideal balance of high information gain (62.8% graded, 16/22 modules) and maximal intervention lead-time."},
-            {"day": 42, "verdict": "Diminishing Returns", "issue": "Only adds 8.8% graded coverage but costs 2 weeks of critical early intervention window."},
-            {"day": 56, "verdict": "Late Interventions", "issue": "High predictive signal but quarter of the semester has elapsed; harder to recover failing students."}
+            {
+                "day": row["cutoff_day"],
+                "verdict": "Selected observation cutoff" if row["cutoff_day"] == 28 else "Descriptive reference window",
+                "issue": (
+                    f'{row["eligible_with_recorded_grade"]:,} of {row["eligible_enrolments"]:,} eligible '
+                    "enrolments had qualifying recorded grades."
+                    if row.get("eligible_enrolments") else "Eligible-cohort grade coverage is unavailable."
+                ),
+            }
+            for row in corrected
         ]
     }
     return {
         "table": records,
-        "analysis": explanation
+        "table_methodology": "Legacy v1. Grade coverage used all original enrolments. The historical click denominator sums overlapping windows. Use corrected.table for analysis.",
+        "analysis": explanation,
+        "corrected": {"version": 2, "table": corrected, "methodology": {
+            "assessment": "Eligible enrolments at each cutoff, including those without due work. Qualifying assessments were due and submitted by the cutoff and have a recorded score. Release dates are unavailable.",
+            "vle": "Retrospective share of clicks through the cutoff in the fixed full OULAD VLE log, including pre-course days in both totals.",
+            "duration": "Scheduled days remaining from courses.csv, weighted equally across represented module-presentations.",
+        }},
     }
 
 @app.get("/api/features")
