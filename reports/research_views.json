@@ -1,0 +1,93 @@
+{
+  "architecture": {
+    "tabular": [
+      {
+        "artifact": "risk_classifier.joblib",
+        "raw": 63,
+        "transformed": 92,
+        "numeric": 57,
+        "categorical": 6
+      },
+      {
+        "artifact": "xgboost_comparison_model.joblib",
+        "raw": 63,
+        "transformed": 92,
+        "numeric": 57,
+        "categorical": 6
+      }
+    ],
+    "sequential": {
+      "artifact": "lstm_risk_classifier.pt",
+      "steps": 4,
+      "inputs": 13,
+      "numeric_features": [
+        "vle_clicks",
+        "tma_submissions",
+        "cma_submissions",
+        "exam_submissions",
+        "tma_late_submissions",
+        "cma_late_submissions",
+        "exam_late_submissions",
+        "tma_mean_score",
+        "cma_mean_score",
+        "exam_mean_score"
+      ],
+      "score_missing_indicators": 3
+    }
+  },
+  "design": {
+    "original_enrolments": 32593,
+    "retained_enrolments": 27522,
+    "withdrawal_exclusions": 5055,
+    "late_registration_exclusions": 16,
+    "overlapping_exclusions": 0,
+    "serving_training": {
+      "presentations": [
+        "2013B",
+        "2013J",
+        "2014B"
+      ],
+      "enrolments": 18311,
+      "test_id_overlap": 1257
+    },
+    "comparison_training": {
+      "presentations": [
+        "2013B",
+        "2013J"
+      ],
+      "enrolments": 11802,
+      "test_id_overlap": 764
+    },
+    "validation": {
+      "presentations": [
+        "2014B"
+      ],
+      "enrolments": 6509,
+      "test_id_overlap": 551
+    },
+    "test": {
+      "presentation": "2014J",
+      "enrolments": 9211,
+      "unique_students": 8862
+    },
+    "majority_reference": {
+      "correct": 5456,
+      "accuracy": 0.5923352513299316,
+      "balanced_accuracy": 0.5
+    }
+  },
+  "figure_07_samples": {
+    "vle_clicks_total": [
+      15379,
+      12143
+    ],
+    "vle_active_days": [
+      15379,
+      12143
+    ],
+    "mean_score": [
+      11973,
+      8094
+    ]
+  }
+}

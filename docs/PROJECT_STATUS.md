@@ -3,7 +3,7 @@
 - **Technical feature freeze** 10 December 2026
 - **Development branch** `dev/edupulse-stabilization`
 - **Baseline commit** `8784a62f401981f1ae71c1045e5cb7514f0e7758` on `master`
-- **Faculty demonstration target** 18 December 2026
+- **Planning horizon** Research quality and institutional readiness guide the schedule. The former 18 December 2026 demonstration target no longer governs development.
 
 ## Final technical baseline
 
@@ -27,14 +27,27 @@
 - **Cohort and drawer** use stable full-key paging and stale-request protection. Their displays distinguish absent coursework evidence from a recorded zero, clarify area-level deprivation, and separate heuristic review cues from the two trained scores. The inactive export control was removed. Individual access remains restricted and the separate CN experience retains active sessions.
 - **Simulator** displays the seven authoritative log-odds contributions and retains scores for valid reference scenarios. It shows an illustrative score out of 100, excludes undefined evidence, rejects inconsistent scenarios, and offers general support with a link to the independent CN workflow. [Exact rules and API semantics](PROJECT_CONTEXT.md#simulator-scoring-and-interpretation)
 - **Verification** 243/243 pytest in 20.68 s, 46/46 Node in 0.108 s, JavaScript syntax check, and 42/42 loopback checks in 0.332 s after server startup. All checks exited successfully. Chrome passed the scoped dashboard, keyboard, stale-cohort, unavailable, failure and retry checks at 1440 × 1000, 1920 × 1080 and 390 × 844. The three reference prediction pairs were unchanged. Practice and guided generation used mock outputs.
-- **Review state** Phase 2 is implemented and automatically verified. Personal visual acceptance of Overview, Student Cohort and Risk Simulator is pending. The full manual review contained 142 entries across eight sections. Individual wording absent from the repository has no recorded resolution. [Review disposition and deferred research](RESEARCH_REFINEMENT_REGISTER.md#phase-2-analytics-acceptance)
+- **Review state** The project owner and ChatGPT accepted the revised Overview, Student Cohort table, individual drawer and Risk Simulator, with minor refinements deferred to integrated polishing. The full review contained 142 entries across eight sections. Individual wording absent from the repository has no recorded resolution. [Deferred refinements](RESEARCH_REFINEMENT_REGISTER.md#phase-2-visual-acceptance)
 
-## Continuation after the Phase 2 checkpoint
+## Phase 3 research views
 
-- **First** Restart the supervised local profile with AI disabled and complete personal visual acceptance of the three revised pages.
-- **Phase 3 next** Refine Cutoff Window, Feature Catalog and Pipeline Audit.
-- **Phase 4 pending** Refine Textbook AI and Knowledge Tracing.
-- **Separate outstanding work** Additional research experiments, academic approval, live-provider acceptance and deployment.
+- Cutoff Window separates eligible-cohort coverage from the fixed full-log denominator, with exact counts, exclusions, scheduled duration, and an explicitly historical V1 view.
+- Feature Catalog lists the manifest in original order, supports family and definition search, and shows artifact-verified tabular and weekly input representations.
+- Pipeline Audit separates training, validation and the examined 2014J holdout. It presents seven metrics, full confusion counts, and the majority-class baseline. Four revised descriptive figures use reproducible local aggregate calculations. [Reproduction and sources](../reports/research_views_methodology.md)
+- Phase 3 at `6b5b11cb94a3575fdc162a14c9ca61ac7f390264` remains uncommitted for review. Verification passed **247 pytest** in 19.23 s, **46 Node regressions** in 0.117 s, JavaScript syntax and **43 focused loopback checks** including all five CN diagnostic and study-plan workflows and all six reference model predictions. Chrome verified the three research views, keyboard disclosure, failure and empty states, retry and page-level fit at **1440 × 1000**, **1920 × 1080** and **390 × 844**. Wide tables retain internal horizontal scrolling.
+
+## Research and institutional roadmap
+
+| Workstream | Next scope and dependencies |
+|---|---|
+| Phase 4 | Refine Textbook AI and Knowledge Tracing experience after Phase 3 acceptance. Genuine provider tests depend on content permissions and explicit authorization. |
+| Phase 5 | Integrated application acceptance and consolidated corrections, including deferred Phase 2 findings and remaining available review wording. |
+| Machine learning research | Prespecify cutoff comparisons and conventional baselines, student-disjoint chronology, grade-availability sensitivity, calibration, confidence intervals, ablation and subgroup analysis. Approve the protocol and data access before fitting. Use a separate untouched evaluation source for independent final claims. The examined 2014J holdout cannot fill that role. |
+| RAG research | Broaden independently reviewed retrieval benchmarks. Evaluate genuine answer quality, source support and abstention after provider-transmission permissions and live-provider approval. |
+| Knowledge Tracing research | Obtain faculty review of the item bank and concept graph. Collect approved learner evidence before estimating and validating mastery empirically. |
+| Educational pilot | Obtain institutional and ethics approval as applicable, define consent and privacy practices, and prespecify usability and educational-effectiveness outcomes. |
+| Institutional readiness | Define authenticated roles, retention and deletion for durable learning history, privacy and deployment security, monitoring, backups and recovery before a public or institutional rollout. |
+| Manuscript and reproducibility | Publish protocols, analysis scripts and allowed aggregates after permission and independent review. Distinguish descriptive findings from predictive and intervention evidence. |
 
 ## Historical verification
 

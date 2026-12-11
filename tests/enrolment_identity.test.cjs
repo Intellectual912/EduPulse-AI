@@ -152,7 +152,7 @@ test('cohort outcomes and model-specific prediction criteria have distinct label
   assert.match(lstm, /VTU students/);
 });
 
-test('feature catalog uses manifest descriptions, counts and family search', async () => {
+test('feature catalog preserves manifest order and searches definitions within a family', async () => {
   const features = ['days_cutoff_to_course_end', 'vle_clicks_wk0'];
   const { initFeatures, get } = loadDrawer(() => ({
     ok: true,
@@ -166,10 +166,15 @@ test('feature catalog uses manifest descriptions, counts and family search', asy
   const list = get('features-list-container');
   assert.equal(list.children[0].children[1].textContent, 'Scheduled days remaining');
   assert.equal(list.children[1].children[0].children[1].textContent, 'VLE engagement');
-  assert.equal(get('[data-family="vle"] .family-count').textContent, '1 predictor');
-  get('search-features-input').listeners.input({ target: { value: 'course timing' } });
+  const family = get('filter-feature-family');
+  const search = get('search-features-input');
+  assert.equal(get('features-counter-badge').textContent, '2 of 2 predictors');
+  family.value = 'registration';
+  search.oninput({ type: 'input', target: { value: 'scheduled days' } });
   assert.equal(list.children.length, 1);
   assert.equal(list.children[0].children[0].children[0].textContent, features[0]);
+  search.oninput({ type: 'input', target: { value: 'Course days 0–6' } });
+  assert.equal(get('features-counter-badge').textContent, 'No predictors match these filters.');
 });
 
 test('learning support distinguishes agreement, different levels of concern, and missing models', () => {

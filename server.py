@@ -711,7 +711,17 @@ def get_cutoff_diagnostics():
 @app.get("/api/features")
 def get_features():
     manifest = DATA.get("manifest", {})
-    return manifest
+    return {**manifest, "research_architecture": research_views().get("architecture")} if manifest else {}
+
+
+def research_views():
+    """Optional aggregate evidence can be regenerated without fitting models."""
+    try:
+        with open(os.path.join(REPORTS_DIR, "research_views.json"), encoding="utf-8") as file:
+            evidence = json.load(file)
+        return evidence if isinstance(evidence, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 @app.get("/api/model-evaluation")
@@ -745,18 +755,31 @@ def get_model_evaluation():
             ("Weekly LSTM", lstm_artifact, final["thresholds"]["LSTM"],
              "Validation-selected", final_file, final["models"]["LSTM"]),
         ]
+        validation = [
+            ("Offline comparison XGBoost", COMPARISON_XGBOOST_ARTIFACT, 0.50,
+             "Reference", comparison_file, comparison["validation_metrics"]),
+            ("Weekly LSTM", lstm_artifact, lstm["classification_threshold"],
+             "Reference", lstm_file, lstm["validation_metrics"]),
+        ]
+        def saved_rows(source):
+            return [
+                {"model": name, "model_artifact": artifact, "threshold": threshold,
+                 "threshold_basis": basis, "report": filename,
+                 **{key: metrics[key] for key in metric_keys}}
+                for name, artifact, threshold, basis, filename, metrics in source
+            ]
+        research = research_views()
         return {
             "dataset": final["dataset"],
             "test_presentation": final["test_presentation"],
             "test_enrolments": final["test_students"],
             "positive_class": final["positive_class"],
             "threshold_selection_presentation": final["threshold_selection_presentation"],
-            "evaluations": [
-                {"model": name, "model_artifact": artifact, "threshold": threshold,
-                 "threshold_basis": basis, "report": filename,
-                 **{key: metrics[key] for key in metric_keys}}
-                for name, artifact, threshold, basis, filename, metrics in rows
-            ],
+            "evaluations": saved_rows(rows),
+            "validation_evaluations": saved_rows(validation),
+            "validation_enrolments": comparison["validation_rows"],
+            "study_design": research.get("design"),
+            "figure_07_samples": research.get("figure_07_samples"),
         }
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=503, detail="Saved model evaluation reports are unavailable.") from exc

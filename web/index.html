@@ -309,223 +309,151 @@
       </section>
 
       <!-- TAB 4: CUTOFF DAY DIAGNOSTICS -->
-      <section class="tab-panel" id="panel-cutoff">
-        <div class="panel-header">
-          <div>
-            <h2 class="section-heading">Observation Window & Cutoff Diagnostics</h2>
-            <p class="section-desc">
-              Descriptive evidence used to select <strong>day 28</strong> as the observation cutoff.
-            </p>
-          </div>
-        </div>
-
-        <div class="glass-card cutoff-rationale-card">
-          <div class="rationale-header">
-            <div>
-              <h3 class="rationale-title">Data availability and scheduled time remaining</h3>
-              <p class="rationale-text">
-                Grade coverage uses eligible enrolments at each cutoff. The VLE share uses the fixed full OULAD activity log, including pre-course records.
-                Scheduled days remaining weight each module-presentation equally. Predictive performance across these cutoffs and intervention effectiveness remain untested.
-              </p>
+      <section class="tab-panel research-view" id="panel-cutoff" aria-labelledby="cutoff-heading">
+        <header class="panel-header">
+          <div><h2 class="section-heading" id="cutoff-heading">Observation cutoff</h2>
+          <p class="section-desc">Day 28 was selected using descriptive data availability and scheduled time remaining. Predictive performance across these windows remains untested.</p></div>
+        </header>
+        <p id="cutoff-status" role="status">Loading cutoff diagnostics…</p>
+        <button id="cutoff-retry" class="btn btn-outline" type="button" hidden>Retry cutoff diagnostics</button>
+        <div id="cutoff-content" hidden>
+          <dl id="cutoff-highlights" class="research-summary"></dl>
+          <section class="glass-card section-card" aria-labelledby="cutoff-coverage-heading">
+            <h3 class="card-title" id="cutoff-coverage-heading">Coverage across five windows</h3>
+            <p class="card-subtitle">Grade coverage uses a different eligible cohort at each cutoff. VLE coverage uses the same full-log click denominator across all five windows, including pre-course records.</p>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Corrected cutoff comparison">
+              <table class="data-table research-table">
+                <thead><tr><th scope="col">Window</th><th scope="col">Eligible enrolments</th><th scope="col">Eligible with recorded grade</th><th scope="col">Share of full-log VLE clicks</th><th scope="col">Scheduled days left, median (range)</th></tr></thead>
+                <tbody id="cutoff-table-body"></tbody>
+              </table>
             </div>
-          </div>
-        </div>
-
-        <!-- Cutoff Table -->
-        <div class="glass-card table-card" style="margin-bottom: 24px;">
-          <div class="card-header">
-            <h3 class="card-title">Cutoff Diagnostics Matrix</h3>
-            <span class="badge">Descriptive statistics</span>
-          </div>
-          <div class="table-responsive" tabindex="0" role="region" aria-label="Scrollable cutoff diagnostics table">
-            <table class="data-table cutoff-table">
-              <thead>
-                <tr>
-                  <th>Cutoff Day</th>
-                  <th>Eligible Enrolments</th>
-                  <th>Presentations with Due Work</th>
-                  <th>Eligible with ≥1 Recorded Grade</th>
-                  <th>Mean Recorded Grades per Eligible Enrolment</th>
-                  <th>Share of Full-Log VLE Clicks</th>
-                  <th>Scheduled Days Left, Median (Range)</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="cutoff-table-body">
-                <!-- Injected by JS -->
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Cutoff Comparison Cards -->
-        <div class="cutoff-cards-grid" id="cutoff-cards-grid">
-          <!-- Injected by JS -->
+            <p id="cutoff-change" class="research-note"></p>
+          </section>
+          <details class="glass-card section-card">
+            <summary>Denominators, exclusions and timing</summary>
+            <p>Cutoff eligibility excludes withdrawal on or before the cutoff and registration after it. Total exclusions count any overlap once. Recorded scores count when work was due and submitted by the cutoff. Actual grade-release dates are unavailable.</p>
+            <p>Scheduled duration summaries weight each module-presentation equally. VLE coverage is a retrospective description of all recorded activity, outside the model inputs.</p>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Cutoff denominators and exclusions">
+              <table class="data-table research-table">
+                <thead><tr><th scope="col">Day</th><th scope="col">Original</th><th scope="col">Withdrawal</th><th scope="col">Late registration</th><th scope="col">Overlap</th><th scope="col">Excluded</th><th scope="col">Recorded grades / eligible</th><th scope="col">Mean grades per eligible</th><th scope="col">Module-presentations with due work</th></tr></thead>
+                <tbody id="cutoff-detail-rows"></tbody>
+              </table>
+            </div>
+            <p id="cutoff-log-range"></p>
+          </details>
+          <details class="glass-card section-card">
+            <summary>Historical V1 comparison</summary>
+            <p id="cutoff-v1-method"></p>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Historical V1 assessment availability">
+              <table class="data-table research-table">
+                <thead><tr><th scope="col">Day</th><th scope="col">Assessment coverage in original cohort</th></tr></thead>
+                <tbody id="cutoff-v1-rows"></tbody>
+              </table>
+            </div>
+          </details>
         </div>
       </section>
 
       <!-- TAB 5: FEATURE CATALOG -->
-      <section class="tab-panel" id="panel-features">
-        <div class="panel-header">
-          <div>
-            <h2 class="section-heading">Feature Catalog & Architecture</h2>
-            <p class="section-desc">
-              The day-28 tabular model’s 63 predictors, grouped as recorded in the feature manifest.
-            </p>
-          </div>
-          <div class="search-features-wrapper">
-            <input type="text" id="search-features-input" placeholder="Search feature name or family...">
-          </div>
-        </div>
-
-        <!-- Feature Families Summary Grid -->
-        <div class="feature-families-grid">
-          <div class="family-card" data-family="static">
-            <div class="family-icon">&#128100;</div>
-            <div class="family-info">
-              <span class="family-name">Enrolment attributes</span>
-              <span class="family-count"></span>
+      <section class="tab-panel research-view" id="panel-features" aria-labelledby="features-heading">
+        <header class="panel-header">
+          <div><h2 class="section-heading" id="features-heading">Feature data dictionary</h2>
+          <p class="section-desc">Inspect the ordered raw predictors and the representations passed to the saved models.</p></div>
+        </header>
+        <p id="features-status" role="status">Loading the feature manifest…</p>
+        <button id="features-retry" class="btn btn-outline" type="button" hidden>Retry feature manifest</button>
+        <div id="feature-content" hidden>
+          <section class="glass-card section-card">
+            <h3 class="card-title" id="feature-shape">Processed schema</h3>
+            <dl id="feature-roles" class="research-roles"></dl>
+            <details id="architecture-details">
+              <summary>Model inputs and preprocessing</summary>
+              <div id="feature-architecture"></div>
+              <p>Tabular predictors include pre-course VLE through day 28. Their four weekly totals cover days 0–27. The Weekly LSTM uses the same four complete weeks. It excludes pre-course activity and banked submissions. Eligible banked grades can contribute to the tabular scores.</p>
+              <p>A missing grade or a rate without a denominator can be structurally undefined. A recorded zero carries a different meaning. Actual grade-release timestamps are absent, so the pipeline assumes eligible recorded grades were available at the cutoff.</p>
+              <p>Demographic and area-level deprivation fields are historical descriptors. Subgroup validity and fairness remain unestablished.</p>
+            </details>
+          </section>
+          <section class="glass-card section-card" aria-labelledby="predictor-heading">
+            <h3 class="card-title" id="predictor-heading">Raw predictors in manifest order</h3>
+            <div class="research-filters">
+              <label for="search-features-input">Search by name, family or definition
+                <input type="search" id="search-features-input" placeholder="For example, submission delay">
+              </label>
+              <label for="filter-feature-family">Feature family
+                <select id="filter-feature-family"><option value="">All families</option></select>
+              </label>
             </div>
-            <p class="family-desc">Demographics, missingness, prior attempts and studied credits.</p>
-          </div>
-
-          <div class="family-card" data-family="registration">
-            <div class="family-icon">&#128197;</div>
-            <div class="family-info">
-              <span class="family-name">Registration &amp; course timing</span>
-              <span class="family-count"></span>
-            </div>
-            <p class="family-desc">Registration dates, time registered, and scheduled days remaining at cutoff.</p>
-          </div>
-
-          <div class="family-card" data-family="assessment">
-            <div class="family-icon">&#128214;</div>
-            <div class="family-info">
-              <span class="family-name">Windowed Assessment</span>
-              <span class="family-count"></span>
-            </div>
-            <p class="family-desc">Due work, submissions, lateness and recorded scores for eligible work.</p>
-          </div>
-
-          <div class="family-card" data-family="vle">
-            <div class="family-icon">&#128187;</div>
-            <div class="family-info">
-              <span class="family-name">VLE engagement</span>
-              <span class="family-count"></span>
-            </div>
-            <p class="family-desc">Click totals, activity patterns, resource categories and four complete course weeks.</p>
-          </div>
-        </div>
-
-        <!-- Feature List Accordion / Grid -->
-        <div class="glass-card features-list-card">
-          <div class="card-header">
-            <h3 class="card-title">Predictor Manifest (`feature_manifest.json`)</h3>
-            <span class="badge" id="features-counter-badge">63 Predictors</span>
-          </div>
-          <div class="features-list-container" id="features-list-container">
-            <!-- Dynamically populated -->
-          </div>
+            <p id="features-counter-badge" role="status"></p>
+            <ol class="research-dictionary" id="features-list-container"></ol>
+          </section>
         </div>
       </section>
 
       <!-- TAB 6: PIPELINE AUDIT & DATA QUALITY -->
-      <section class="tab-panel" id="panel-audit">
-        <div class="panel-header">
-          <div>
-            <h2 class="section-heading">Pipeline audit &amp; model evaluation</h2>
-            <p class="section-desc">
-              Saved OULAD preprocessing checks and evaluation results for the 2014J holdout.
-            </p>
-          </div>
-        </div>
-
-        <!-- Leakage Prevention Pillars -->
-        <div class="leakage-pillars-grid">
-          <div class="pillar-card">
-            <h4 class="pillar-title">Windowed Assessments</h4>
-            <p class="pillar-text">
-              Assessments must be both due and submitted by day 28. OULAD has no grade-release timestamps, so recorded scores on eligible submissions are treated as available at the cutoff.
-            </p>
-          </div>
-
-          <div class="pillar-card">
-            <h4 class="pillar-title">Exclusion Ledger</h4>
-            <p class="pillar-text">
-              <strong>5,055 students</strong> who withdrew before day 28 are excluded from training rather than used as a predictor. Their records are logged in <code>excluded_records.csv</code>.
-            </p>
-          </div>
-
-          <div class="pillar-card">
-            <h4 class="pillar-title">Forbidden Target Guards</h4>
-            <p class="pillar-text">
-              <code>final_result</code> and <code>target_at_risk</code> are strictly shielded. <code>assert_no_leakage()</code> halts execution if any target column appears in features.
-            </p>
-          </div>
-
-          <div class="pillar-card">
-            <h4 class="pillar-title">Invariant Verification</h4>
-            <p class="pillar-text">
-              The cutoff regression test checks that removing post-cutoff records leaves its tested day-28 features unchanged.
-            </p>
-          </div>
-        </div>
-
-        <section class="glass-card section-card" aria-labelledby="model-evaluation-heading">
-          <header class="card-header">
-            <div>
-              <h3 class="card-title" id="model-evaluation-heading">Held-out model results</h3>
-              <p class="card-subtitle" id="model-evaluation-summary" role="status">Loading saved evaluation reports…</p>
-            </div>
-          </header>
-          <div class="table-responsive" tabindex="0" role="region" aria-label="Scrollable model evaluation results" id="model-evaluation-table" hidden>
-            <table class="data-table model-evaluation-table" aria-labelledby="model-evaluation-heading">
-              <thead>
-                <tr>
-                  <th scope="col">Model artifact</th>
-                  <th scope="col">Evaluation threshold</th>
-                  <th scope="col">Accuracy</th>
-                  <th scope="col">F1</th>
-                  <th scope="col">ROC AUC</th>
-                  <th scope="col">Average precision</th>
-                </tr>
-              </thead>
-              <tbody id="model-evaluation-rows"></tbody>
-            </table>
-          </div>
-          <p class="model-evaluation-note">Serving tiers and thresholds appear with each prediction. These values describe the saved OULAD holdout. Accuracy uses the stated threshold, while ROC AUC and average precision summarize ranking quality.</p>
-          <p class="model-evaluation-note">The same student can appear in different presentations. Independent probability calibration and external validation on VTU students have not been established.</p>
+      <section class="tab-panel research-view" id="panel-audit" aria-labelledby="audit-heading">
+        <header class="panel-header">
+          <div><h2 class="section-heading" id="audit-heading">Pipeline audit and evaluation</h2>
+          <p class="section-desc">Trace the original OULAD records through cohort selection and chronological evaluation.</p></div>
+        </header>
+        <section class="glass-card section-card">
+          <h3 class="card-title">Experimental design</h3>
+          <div id="audit-design">Loading the cohort and split evidence…</div>
+          <details>
+            <summary>Temporal safeguards and limitations</summary>
+            <p>Target and outcome fields are excluded from the predictor list. The cutoff regression checks that removing post-cutoff records leaves the tested features unchanged. Grade-release timing is unobserved. These checks cover direct exclusions and specific temporal invariants.</p>
+            <p>Independent calibration, student-disjoint performance, subgroup validity, VTU external validation and intervention effectiveness remain unestablished. The 2014J holdout has already been examined.</p>
+          </details>
         </section>
-
-        <!-- Generated Figures Gallery -->
-        <div class="glass-card figures-gallery-card">
-          <div class="card-header">
-            <h3 class="card-title">Pipeline Diagnostic Figures</h3>
-            <span class="badge success">Generated by `notebooks/data_exploration.ipynb`</span>
+        <section class="glass-card section-card" aria-labelledby="model-evaluation-heading">
+          <h3 class="card-title" id="model-evaluation-heading">Held-out model results</h3>
+          <p id="model-evaluation-summary" role="status">Loading saved evaluation reports…</p>
+          <button id="evaluation-retry" class="btn btn-outline" type="button" hidden>Retry evaluation</button>
+          <div id="evaluation-content" hidden>
+            <div id="model-evaluation-table"></div>
+            <p id="audit-threshold-comparison" class="research-note"></p>
+            <p>Lowering a threshold can identify more enrolments with eventual Fail or Withdrawn outcomes while flagging more eventual Pass or Distinction outcomes. False negatives can miss offers of support. False positives can increase review burden.</p>
+            <details>
+              <summary>Confusion counts on the 2014J holdout</summary>
+              <div id="audit-confusion"></div>
+            </details>
+            <details>
+              <summary>2014B validation results</summary>
+              <p id="audit-validation-summary"></p>
+              <div id="audit-validation"></div>
+            </details>
+            <details>
+              <summary>How to read the metrics and thresholds</summary>
+              <p>Precision is the share of flagged enrolments with the positive outcome. Recall is the share of positive outcomes flagged. F1 is their harmonic mean. Balanced accuracy weights both classes equally. ROC-AUC and average precision describe score ranking.</p>
+              <p>Reference and validation-selected thresholds are evaluation settings. The serving XGBoost uses its existing score tiers. The serving Weekly LSTM continues to classify at 0.50.</p>
+            </details>
           </div>
-
-          <div class="figures-grid">
-            <div class="figure-item">
-              <img src="/figures/04_outcomes.png" alt="OULAD Outcomes Distribution" loading="lazy">
-              <div class="figure-caption">Figure 04: Distribution of Final Outcomes (Pass, Fail, Withdrawn, Distinction)</div>
-            </div>
-
-            <div class="figure-item">
-              <img src="/figures/05_cutoff_tradeoff.png" alt="Historical cutoff chart using the original enrolment population" loading="lazy">
-              <div class="figure-caption">Figure 05: Legacy assessment coverage for all original enrolments. See Cutoff Window for eligible-cohort results.</div>
-            </div>
-
-            <div class="figure-item">
-              <img src="/figures/02_clicks_per_week.png" alt="VLE Activity Trends by Week" loading="lazy">
-              <div class="figure-caption">Figure 02: Mean VLE Clicks per Week across Course Timeline</div>
-            </div>
-
-            <div class="figure-item">
-              <img src="/figures/07_features_by_outcome.png" alt="Features Stratified by Outcome" loading="lazy">
-              <div class="figure-caption">Figure 07: Key Predictor Variations Across Passing vs Failing Cohorts</div>
-            </div>
+        </section>
+        <section class="glass-card section-card" aria-labelledby="audit-figures-heading">
+          <h3 class="card-title" id="audit-figures-heading">Descriptive research figures</h3>
+          <div class="research-figures">
+            <figure>
+              <a href="/figures/research_04_original_outcomes.png"><img src="/figures/research_04_original_outcomes.png" alt="Outcome counts and Fail or Withdrawn shares for the original 32,593 enrolments" loading="lazy"></a>
+              <figcaption><strong>04 · Original OULAD outcomes</strong><p>Outcome counts and historical Fail or Withdrawn rates by module-presentation, with group sizes. The day-28 retained cohort is smaller.</p></figcaption>
+            </figure>
+            <figure>
+              <a href="/figures/research_05_cutoff_v2.png"><img src="/figures/research_05_cutoff_v2.png" alt="Recorded-grade coverage rises from 3.85 to 84.67 percent across the five V2 windows" loading="lazy"></a>
+              <figcaption><strong>05 · Assessment availability (V2)</strong><p>Share with a recorded grade among the eligible cohort at each cutoff. Use Cutoff Window for exact counts and denominators.</p><a href="/figures/05_cutoff_tradeoff.png">View archived V1 figure (original enrolment population)</a></figcaption>
+            </figure>
+            <figure>
+              <a href="/figures/research_02_weekly_clicks.png"><img src="/figures/research_02_weekly_clicks.png" alt="Weekly totals of recorded VLE clicks, including negative weeks before course start" loading="lazy"></a>
+              <figcaption><strong>02 · Recorded VLE clicks by course week</strong><p>Total clicks pooled across all 22 module-presentations. Week 0 covers days 0–6, and negative weeks precede course start.</p></figcaption>
+            </figure>
+            <figure>
+              <a href="/figures/research_07_outcome_distributions.png"><img src="/figures/research_07_outcome_distributions.png" alt="Box plots comparing early VLE and recorded scores by eventual outcome in the retained cohort" loading="lazy"></a>
+              <figcaption><strong>07 · Early features by historical outcome</strong><p>Boxes use defined enrolment values, including recorded VLE zeros. Clicks and VLE-active days use log1p. Recorded scores remain on the original scale. Individual outlier markers are suppressed.</p><p id="audit-figure-samples"></p></figcaption>
+            </figure>
           </div>
-        </div>
+        </section>
+        <details class="glass-card section-card">
+          <summary>Textbook retrieval research</summary>
+          <p>Complete judged evidence groups appeared in the top five for 12 of 13 answerable queries in the original benchmark and 4 of 7 in the extension. These offline retrieval results measure evidence coverage. Generated-answer accuracy and live-provider quality require separate evaluation.</p>
+        </details>
       </section>
 
       <!-- TAB 7: TEXTBOOK AI -->

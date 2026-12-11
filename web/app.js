@@ -537,74 +537,100 @@ function renderSimulationResults(data) {
 }
 
 /* ==========================================================================
-   Tab 4: Cutoff Diagnostics
+   Research views
    ========================================================================== */
-async function initCutoffs() {
+const researchElement = id => document.getElementById(id);
+const researchPercent = (value, digits = 2) => Number.isFinite(value) ? value.toFixed(digits) + '%' : 'Unavailable';
+const researchCount = value => displayNumber(value);
+
+async function loadResearchView({ path, status, content, retry, loading, missing, failure, render, reset }) {
+  const message = researchElement(status);
+  const body = researchElement(content);
+  const button = researchElement(retry);
+  if (!message || !body || !button) return;
+  message.textContent = loading;
+  body.hidden = true;
+  button.hidden = true;
+  button.onclick = () => loadResearchView({ path, status, content, retry, loading, missing, failure, render, reset });
   try {
-    const res = await fetch(`${API_BASE}/api/cutoff-diagnostics`);
-    if (!res.ok) throw new Error('Failed to load cutoffs');
-    const data = await res.json();
-
-    renderCutoffTable(data.corrected?.table || []);
-    renderCutoffCards(data.analysis?.comparisons || []);
-  } catch (err) {
-    console.error('Error initializing cutoffs:', err);
+    const response = await fetch(API_BASE + path);
+    if (!response.ok) throw new Error();
+    const summary = render(await response.json());
+    if (summary === false) {
+      message.textContent = missing;
+      button.hidden = false;
+      reset?.(missing);
+      return;
+    }
+    message.textContent = summary || '';
+    body.hidden = false;
+  } catch {
+    message.textContent = failure;
+    reset?.(failure);
+    button.hidden = false;
   }
 }
 
-function renderCutoffTable(rows) {
-  const tbody = document.getElementById('cutoff-table-body');
-  if (!tbody) return;
-  if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="loading-cell">Corrected cutoff diagnostics are unavailable.</td></tr>';
-    return;
+function initCutoffs() {
+  return loadResearchView({
+    path: '/api/cutoff-diagnostics', status: 'cutoff-status', content: 'cutoff-content', retry: 'cutoff-retry',
+    loading: 'Loading cutoff diagnostics…', missing: 'Corrected V2 diagnostics are unavailable.',
+    failure: 'Cutoff diagnostics could not be loaded.', render: renderCutoffDiagnostics,
+  });
+}
+
+function researchRow(label, cells) {
+  return '<tr><th scope="row">' + safeText(label) + '</th>' +
+    cells.map(value => '<td>' + safeText(value) + '</td>').join('') + '</tr>';
+}
+
+function renderCutoffDiagnostics(data) {
+  const rows = data.corrected?.table;
+  if (data.corrected?.version !== 2 || !rows?.length) return false;
+  const selected = rows.find(row => row.cutoff_day === data.analysis?.selected_cutoff);
+  const previous = selected && rows.filter(row => row.cutoff_day < selected.cutoff_day).at(-1);
+  const daysLeft = row => row.scheduled_days_remaining_median == null ? 'Unavailable' :
+    displayNumber(row.scheduled_days_remaining_median, 1) + ' days (' +
+    researchCount(row.scheduled_days_remaining_min) + '–' + researchCount(row.scheduled_days_remaining_max) + ')';
+  const ratio = (count, total) => researchCount(count) + ' / ' + researchCount(total);
+  researchElement('cutoff-highlights').innerHTML = selected ? [
+    ['Day ' + selected.cutoff_day + ' eligible enrolments', researchCount(selected.eligible_enrolments)],
+    ['Eligible with recorded grade', researchPercent(selected.pct_eligible_with_recorded_grade)],
+    ['Full-log VLE clicks', researchPercent(selected.pct_full_log_clicks_through_cutoff)],
+    ['Median and range scheduled days left', daysLeft(selected)],
+  ].map(([label, value]) => '<div><dt>' + safeText(label) + '</dt><dd>' + safeText(value) + '</dd></div>').join('') : '';
+  function coverage(value, count, total) {
+    return '<td><div class="research-rate"><strong>' + researchPercent(value) + '</strong><small>' +
+      safeText(ratio(count, total)) + '</small>' + metricBar(value, 100) + '</div></td>';
   }
-  const percent = value => value == null ? 'Unavailable' : `${value.toFixed(2)}%`;
-
-  tbody.innerHTML = rows.map(r => {
-    const isSelected = r.cutoff_day === 28;
-    const statusTag = isSelected
-      ? `<span class="badge success">Selected Cutoff</span>`
-      : `<span class="badge">Reference Window</span>`;
-
-    return `
-      <tr style="${isSelected ? 'background: var(--blue-tint); font-weight: 600;' : ''}">
-        <td><strong>Day ${r.cutoff_day}</strong></td>
-        <td>${r.eligible_enrolments.toLocaleString()}</td>
-        <td>${r.presentations_with_due_assessment} / ${r.presentations_total}</td>
-        <td>${percent(r.pct_eligible_with_recorded_grade)}</td>
-        <td>${r.mean_recorded_grades_per_eligible?.toFixed(3) ?? 'Unavailable'}</td>
-        <td>${percent(r.pct_full_log_clicks_through_cutoff)}</td>
-        <td>${r.scheduled_days_remaining_median == null ? 'Unavailable' : `${r.scheduled_days_remaining_median} days (${r.scheduled_days_remaining_min}–${r.scheduled_days_remaining_max})`}</td>
-        <td>${statusTag}</td>
-      </tr>
-    `;
-  }).join('');
+  researchElement('cutoff-table-body').innerHTML = rows.map(row =>
+    '<tr' + (row === selected ? ' class="research-selected"' : '') + '><th scope="row">Day ' +
+    safeText(row.cutoff_day) + (row === selected ? '<small>Selected cutoff</small>' : '') + '</th><td>' +
+    researchCount(row.eligible_enrolments) + '</td>' +
+    coverage(row.pct_eligible_with_recorded_grade, row.eligible_with_recorded_grade, row.eligible_enrolments) +
+    coverage(row.pct_full_log_clicks_through_cutoff, row.vle_clicks_through_cutoff, row.vle_clicks_full_log) +
+    '<td>' + safeText(daysLeft(row)) + '</td></tr>').join('');
+  const gradeDelta = selected?.pct_eligible_with_recorded_grade - previous?.pct_eligible_with_recorded_grade;
+  const vleDelta = selected?.pct_full_log_clicks_through_cutoff - previous?.pct_full_log_clicks_through_cutoff;
+  researchElement('cutoff-change').textContent = Number.isFinite(gradeDelta) && Number.isFinite(vleDelta)
+    ? 'From day ' + previous.cutoff_day + ' to day ' + selected.cutoff_day +
+      ', grade coverage changed by ' + gradeDelta.toFixed(2) + ' percentage points and cumulative VLE coverage by ' +
+      vleDelta.toFixed(2) + ' percentage points.' : '';
+  researchElement('cutoff-detail-rows').innerHTML = rows.map(row => researchRow(row.cutoff_day, [
+    row.original_enrolments, row.withdrawal_exclusions, row.late_registration_exclusions,
+    row.overlapping_exclusions, row.excluded_enrolments,
+  ].map(researchCount).concat([
+    ratio(row.qualifying_recorded_grades, row.eligible_enrolments),
+    Number.isFinite(row.mean_recorded_grades_per_eligible) ? row.mean_recorded_grades_per_eligible.toFixed(3) : 'Unavailable',
+    ratio(row.presentations_with_due_assessment, row.presentations_total),
+  ]))).join('');
+  researchElement('cutoff-log-range').textContent = selected
+    ? 'The fixed VLE log spans course-relative days ' + selected.vle_first_logged_day + ' to ' + selected.vle_last_logged_day + '.' : '';
+  researchElement('cutoff-v1-method').textContent = data.table_methodology || 'Historical V1 data are unavailable.';
+  researchElement('cutoff-v1-rows').innerHTML = (data.table || []).map(row =>
+    researchRow(row.cutoff_day, [researchPercent(row.pct_enrolments_with_ge1_graded, 1)])).join('');
 }
 
-function renderCutoffCards(cards) {
-  const container = document.getElementById('cutoff-cards-grid');
-  if (!container) return;
-
-  container.innerHTML = cards.map(c => {
-    const isDay28 = c.day === 28;
-    return `
-      <div class="cutoff-card ${isDay28 ? 'active' : ''}">
-        <div class="cutoff-day-number">Day ${c.day}</div>
-        <span class="cutoff-status-tag" style="color: ${isDay28 ? 'var(--brand-cyan)' : 'var(--text-secondary)'};">
-          ${c.verdict}
-        </span>
-        <div class="cutoff-comment">
-          ${c.issue}
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-/* ==========================================================================
-   Tab 5: Feature Catalog
-   ========================================================================== */
 const featureFamilyLabels = {
   static: 'Enrolment attributes',
   registration: 'Registration & course timing',
@@ -612,111 +638,174 @@ const featureFamilyLabels = {
   vle: 'VLE engagement',
 };
 
-async function initFeatures() {
-  try {
-    const res = await fetch(`${API_BASE}/api/features`);
-    if (!res.ok) throw new Error('Failed to load features');
-    const data = await res.json();
-
-    const familyByFeature = new Map();
-    for (const [family, columns] of Object.entries(data.feature_groups || {})) {
-      for (const column of columns) familyByFeature.set(column, featureFamilyLabels[family] || family);
-      const count = document.querySelector(`[data-family="${family}"] .family-count`);
-      if (count) count.textContent = `${columns.length} ${columns.length === 1 ? 'predictor' : 'predictors'}`;
-    }
-    const features = (data.feature_columns || []).map(name => ({
-      name,
-      family: familyByFeature.get(name) || 'Uncategorised',
-      description: data.feature_descriptions?.[name] || 'Description unavailable.',
-    }));
-    renderFeaturesList(features);
-
-    const searchInput = document.getElementById('search-features-input');
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase();
-        const filtered = features.filter(feature =>
-          [feature.name, feature.family].some(value => value.toLowerCase().includes(query)));
-        renderFeaturesList(filtered);
-      });
-    }
-  } catch (err) {
-    console.error('Error initializing features:', err);
-  }
+function initFeatures() {
+  return loadResearchView({
+    path: '/api/features', status: 'features-status', content: 'feature-content', retry: 'features-retry',
+    loading: 'Loading the feature manifest…', missing: 'The predictor manifest is missing or empty.',
+    failure: 'The feature manifest could not be loaded.', render: renderFeatureDictionary,
+  });
 }
 
-function renderFeaturesList(features) {
-  const container = document.getElementById('features-list-container');
-  const countBadge = document.getElementById('features-counter-badge');
-  if (!container) return;
+function renderFeatureDictionary(data) {
+  if (!data.feature_columns?.length) return false;
+  const familyByFeature = new Map();
+  const filter = researchElement('filter-feature-family');
+  filter.innerHTML = '<option value="">All families</option>' + Object.entries(data.feature_groups || {}).map(([family, columns]) => {
+    for (const column of columns) familyByFeature.set(column, family);
+    return '<option value="' + safeText(family) + '">' + safeText(featureFamilyLabels[family] || family) +
+      ' (' + columns.length + ')</option>';
+  }).join('');
+  const features = data.feature_columns.map((name, index) => {
+    const family = familyByFeature.get(name);
+    return {name, index: index + 1, family, label: featureFamilyLabels[family] || 'Uncategorised',
+      description: data.feature_descriptions?.[name] || 'Description unavailable.'};
+  });
+  researchElement('feature-shape').textContent = researchCount(data.columns) + ' processed columns · ' +
+    features.length + ' ordered predictors';
+  researchElement('feature-roles').innerHTML = [
+    ['Row identity', data.id_columns], ['Metadata only', data.metadata_columns], ['Outcomes and target', data.target_columns],
+    ['Other excluded fields', Object.keys(data.forbidden_predictors || {}).filter(name =>
+      ![...(data.target_columns || []), ...(data.id_columns || [])].includes(name))],
+  ].filter(([, names]) => names?.length).map(([label, names]) => '<dt>' + label + '</dt><dd>' +
+    names.map(name => '<code>' + safeText(name) + '</code>').join(', ') + '</dd>').join('');
+  renderFeatureArchitecture(data.research_architecture);
+  const search = researchElement('search-features-input');
+  function update(event) {
+    const query = (event?.type === 'input' ? event.target.value : search.value || '').trim().toLowerCase();
+    renderFeaturesList(features.filter(feature =>
+      (!filter.value || filter.value === feature.family) &&
+      [feature.name, feature.label, feature.description].some(value => value.toLowerCase().includes(query))
+    ), features.length);
+  }
+  search.oninput = update;
+  filter.onchange = update;
+  update();
+}
 
-  if (countBadge) countBadge.textContent = `${features.length} Predictors`;
-
-  if (features.length === 0) {
-    container.innerHTML = `<div style="grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--text-muted);">No matching features found.</div>`;
+function renderFeatureArchitecture(metadata) {
+  const node = researchElement('feature-architecture');
+  if (!metadata?.tabular?.length || !metadata.sequential) {
+    node.textContent = 'Saved model architecture metadata is unavailable.';
     return;
   }
+  const rows = metadata.tabular.map(model => researchRow(model.artifact, [model.raw, model.numeric, model.categorical, model.transformed]));
+  const seq = metadata.sequential;
+  node.innerHTML = researchDataTable('Verified tabular model inputs', ['Saved artifact', 'Raw', 'Numeric', 'Categorical', 'Transformed'], rows.join('')) +
+    '<p>Numeric fields use fitted median imputation. Categorical fields use fitted most-frequent imputation and one-hot encoding.</p>' +
+    '<h4>Weekly LSTM · ' + safeText(seq.steps) + ' steps × ' + safeText(seq.inputs) + ' inputs</h4><p><code>' +
+    safeText(seq.artifact) + '</code> uses ' + safeText(seq.numeric_features.length) + ' numeric inputs and ' +
+    safeText(seq.score_missing_indicators) + ' missing-score indicators at each step. Missing weekly scores are stored as zero with a separate mask. The seven nonnegative count inputs use log1p. The ten numeric inputs then use saved training means and standard deviations before the mask is appended.</p>' +
+    '<p><strong>Numeric inputs in order</strong> ' + seq.numeric_features.map(name => '<code>' + safeText(name) + '</code>').join(', ') + '</p>';
+}
 
+function renderFeaturesList(features, total) {
+  const container = researchElement('features-list-container');
+  researchElement('features-counter-badge').textContent = features.length
+    ? features.length + ' of ' + total + ' predictors' : 'No predictors match these filters.';
   container.replaceChildren(...features.map(feature => {
-    const card = document.createElement('div');
-    card.className = 'feature-item-card';
+    const item = document.createElement('li');
+    item.value = feature.index;
     const header = document.createElement('div');
     header.className = 'feature-item-header';
-    const name = document.createElement('span');
-    name.className = 'feature-name';
+    const name = document.createElement('code');
     name.textContent = feature.name;
-    const family = document.createElement('span');
-    family.className = 'feature-badge';
-    family.textContent = feature.family;
-    const description = document.createElement('div');
-    description.className = 'feature-desc';
+    const label = document.createElement('span');
+    label.className = 'feature-badge';
+    label.textContent = feature.label;
+    const description = document.createElement('p');
     description.textContent = feature.description;
-    header.append(name, family);
-    card.append(header, description);
-    return card;
+    header.append(name, label);
+    item.append(header, description);
+    return item;
   }));
 }
 
-async function initModelEvaluation() {
-  const summary = document.getElementById('model-evaluation-summary');
-  const table = document.getElementById('model-evaluation-table');
-  const tbody = document.getElementById('model-evaluation-rows');
-  if (!summary || !table || !tbody) return;
-
-  try {
-    const response = await fetch(`${API_BASE}/api/model-evaluation`);
-    if (!response.ok) throw new Error('Saved model evaluation reports are unavailable.');
-    const data = await response.json();
-    summary.textContent = `${data.dataset} ${data.test_presentation} holdout · ${data.test_enrolments.toLocaleString()} enrolments · Positive class ${data.positive_class}. Threshold selection used ${data.threshold_selection_presentation}.`;
-
-    tbody.replaceChildren(...data.evaluations.map(item => {
-      const row = document.createElement('tr');
-      const model = document.createElement('th');
-      model.scope = 'row';
-      model.textContent = item.model;
-      const artifact = document.createElement('code');
-      artifact.textContent = item.model_artifact;
-      model.append(artifact);
-      row.append(model);
-      for (const value of [
-        `${Math.round(item.threshold * 100)}% · ${item.threshold_basis}`,
-        `${(item.accuracy * 100).toFixed(2)}%`,
-        item.f1.toFixed(3),
-        item.roc_auc.toFixed(3),
-        item.average_precision.toFixed(3),
-      ]) {
-        const cell = document.createElement('td');
-        cell.textContent = value;
-        row.append(cell);
-      }
-      return row;
-    }));
-    table.hidden = false;
-  } catch (error) {
-    summary.textContent = error.message;
-  }
+function researchDataTable(label, headings, rows) {
+  return '<div class="table-responsive" tabindex="0" role="region" aria-label="' + safeText(label) +
+    '"><table class="data-table research-table"><thead><tr>' +
+    headings.map(text => '<th scope="col">' + safeText(text) + '</th>').join('') +
+    '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 
+function initModelEvaluation() {
+  return loadResearchView({
+    path: '/api/model-evaluation', status: 'model-evaluation-summary', content: 'evaluation-content', retry: 'evaluation-retry',
+    loading: 'Loading saved evaluation reports…', missing: 'No saved held-out evaluations are available.',
+    failure: 'Saved model evaluation reports could not be loaded.', render: renderModelEvaluation,
+    reset: () => { researchElement('audit-design').textContent = 'Cohort and split evidence is unavailable.'; },
+  });
+}
+
+function renderStudyDesign(design) {
+  const target = researchElement('audit-design');
+  if (!design) {
+    target.textContent = 'Aggregate cohort and split metadata is unavailable.';
+    return;
+  }
+  const rows = [
+    ['Serving XGBoost training', design.serving_training],
+    ['Comparison XGBoost and LSTM training', design.comparison_training],
+    ['Comparison XGBoost and LSTM validation', design.validation],
+  ].map(([label, split]) => researchRow(label, [
+    split.presentations.join(', '), researchCount(split.enrolments), researchCount(split.test_id_overlap),
+  ])).join('') + researchRow('Held-out test', [design.test.presentation, researchCount(design.test.enrolments), 'Reference set']);
+  target.innerHTML = '<p><strong>' + researchCount(design.original_enrolments) + ' original enrolments → ' +
+    researchCount(design.retained_enrolments) + ' retained at day 28</strong>. Withdrawal on or before day 28 excluded ' +
+    researchCount(design.withdrawal_exclusions) + ' enrolments. Late registration excluded ' +
+    researchCount(design.late_registration_exclusions) + ', with ' + researchCount(design.overlapping_exclusions) + ' overlapping exclusions.</p>' +
+    researchDataTable('Chronological enrolment splits', ['Partition', 'Presentations', 'Enrolments', 'Shared student IDs with test'], rows) +
+    '<p class="research-note">The holdout contains ' + researchCount(design.test.unique_students) +
+    ' distinct student IDs. Some also appear in earlier partitions, limiting generalization claims about unseen learners.</p>';
+}
+
+const evaluationMetrics = [
+  ['accuracy', 'Accuracy'], ['balanced_accuracy', 'Balanced accuracy'], ['precision', 'Precision'], ['recall', 'Recall'],
+  ['f1', 'F1'], ['roc_auc', 'ROC-AUC'], ['average_precision', 'Average precision'],
+];
+
+function evaluationTable(label, evaluations) {
+  return researchDataTable(label, ['Model and artifact', 'Threshold', ...evaluationMetrics.map(([, name]) => name)],
+    evaluations.map(item => {
+      const values = [researchPercent(item.threshold * 100, 0) + ' · ' + item.threshold_basis,
+        ...evaluationMetrics.map(([key]) => Number.isFinite(item[key]) ? item[key].toFixed(4) : 'Unavailable')];
+      return '<tr><th scope="row">' + safeText(item.model) + '<code>' + safeText(item.model_artifact) +
+        '</code><small>' + safeText(item.report) + '</small></th>' +
+        values.map(value => '<td>' + safeText(value) + '</td>').join('') + '</tr>';
+    }).join(''));
+}
+
+function renderModelEvaluation(data) {
+  renderStudyDesign(data.study_design);
+  if (data.figure_07_samples) {
+    const counts = data.figure_07_samples;
+    researchElement('audit-figure-samples').textContent = 'Sample sizes (Pass / Distinction, then Fail / Withdrawn): VLE clicks ' +
+      counts.vle_clicks_total.map(researchCount).join(' and ') + ', active days ' + counts.vle_active_days.map(researchCount).join(' and ') +
+      ', recorded score ' + counts.mean_score.map(researchCount).join(' and ') + '.';
+  }
+  const items = data.evaluations;
+  if (!items?.length) return false;
+  researchElement('model-evaluation-table').innerHTML = evaluationTable('Held-out evaluation metrics', items);
+  researchElement('audit-validation').innerHTML = data.validation_evaluations?.length
+    ? evaluationTable('Validation metrics', data.validation_evaluations) : 'Saved validation metrics are unavailable.';
+  researchElement('audit-validation-summary').textContent = data.threshold_selection_presentation +
+    ' · ' + researchCount(data.validation_enrolments) + ' enrolments. The validation partition informed model and threshold selection.';
+  researchElement('audit-confusion').innerHTML = researchDataTable('Confusion counts per evaluation threshold',
+    ['Model and threshold', 'True negatives', 'False positives', 'False negatives', 'True positives'],
+    items.map(item => researchRow(item.model + ' · ' + researchPercent(item.threshold * 100, 0),
+      item.confusion_matrix.flat().map(researchCount))).join(''));
+  const prior = data.study_design?.majority_reference;
+  const baseline = prior ? 'The training-majority reference predicts Pass or Distinction for every enrolment. It is correct for ' +
+    researchCount(prior.correct) + ' of ' + researchCount(data.test_enrolments) + ' (' + researchPercent(prior.accuracy * 100) +
+    ' accuracy, ' + researchPercent(prior.balanced_accuracy * 100) + ' balanced accuracy). ' : '';
+  const xgb = items.find(item => item.model === 'Serving XGBoost');
+  const lstm = items.find(item => item.model === 'Weekly LSTM' && item.threshold_basis === 'Reference');
+  const tradeoff = xgb && lstm ? 'At the reference thresholds, serving XGBoost has higher ROC-AUC (' + xgb.roc_auc.toFixed(4) +
+    ' versus ' + lstm.roc_auc.toFixed(4) + '), while Weekly LSTM has higher recall (' + lstm.recall.toFixed(4) +
+    ' versus ' + xgb.recall.toFixed(4) + ').' : '';
+  researchElement('audit-threshold-comparison').textContent = baseline + tradeoff;
+  return data.dataset + ' ' + data.test_presentation + ' holdout · ' + researchCount(data.test_enrolments) +
+    ' enrolments · Positive class ' + data.positive_class + '.';
+}
 /* ==========================================================================
    Student Detail Modal / Drawer
    ========================================================================== */

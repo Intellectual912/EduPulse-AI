@@ -40,3 +40,36 @@ The scope IDs below refer to the three finding ranges supplied for this phase. T
 | P2-02 | External approval required | Faculty assessment review, provider and redistribution permissions, private provisioning, hosted access-control acceptance and academic approval remain open. | External approval required |
 
 The expanded suite passed 243 pytest and 46 Node cases. Mocked-provider loopback acceptance passed 42 checks, including all five CN modules, plans, simple practice, guided feedback and all six reference predictions. Chrome at 1440 × 1000, 1920 × 1080 and 390 × 844 exercised the three revised sections with real local analytics, keyboard drawer entry and exit, delayed cohort results and failure recovery. The page fit at all three sizes. [Phase 2 results](PROJECT_STATUS.md#phase-2-research-analytics)
+
+### Phase 2 visual acceptance
+
+The project owner and ChatGPT accepted four components with minor refinements deferred to integrated polishing. The original 142-entry review remains open wherever the individual wording or evidence is unavailable.
+
+| Accepted component | Deferred refinement |
+|---|---|
+| Overview | Optional chart improvements, overall historical prevalence reference, consistent percentage precision, readable comparison scales, OULAD attribution and grade-availability disclosure. |
+| Student Cohort | Primary column ordering, horizontal navigation, assessment availability wording, terminology and singular/plural corrections. |
+| Individual drawer | Compact model cards, consolidate repeated limitations, grade-availability disclosure, faculty-note wording and expanded interaction checks. |
+| Risk Simulator | Partial-information score warning, remaining API consistency checks, plain-English log-odds explanation, neutral rule bands, optional score visualization and interaction checks. |
+
+## Phase 3 research methodology and evaluation
+
+| Scope | Disposition |
+|---|---|
+| Observation cutoff | V2 shows distinct denominators, five corrected windows and technical details. V1 remains historical. The selection rationale is descriptive. |
+| Feature architecture | The ordered manifest supplies the dictionary. The supplemental snapshot records dimensions inspected from the two fitted tabular pipelines and the saved sequential inputs and checkpoint. |
+| Pipeline evaluation | Separate validation and test results expose saved metrics and confusion counts. Aggregate data show repeat IDs and the majority-class reference. Temporal tests establish specific invariants and direct exclusions. |
+| Diagnostic figures | Reproducible replacements clarify population, total click units, V2 eligibility and transformations. Historical figures remain available. |
+| Remaining research | Calibration, confidence intervals, student-disjoint chronology, cutoff comparisons, ablation, subgroup validity, grade-release sensitivity, external validation and intervention effects remain open. No new fitting or holdout tuning occurred. |
+
+[Figure and metadata reproduction](../reports/research_views_methodology.md) · [Long-term roadmap and dependencies](PROJECT_STATUS.md#research-and-institutional-roadmap)
+
+### Phase 3 visual acceptance and deferred polishing
+
+The owner accepted the three research views from screenshots for checkpoint preservation. These scoped follow-ups remain for integrated Phase 5 review.
+
+| View | Follow-ups |
+|---|---|
+| Cutoff Window | Make the grade-availability assumption prominent, clarify total recorded grades and cumulative full-log click share, remove API field names from learner copy, and consider a nonduplicative trend view. |
+| Feature Catalog | Restore compact family counts (9, 6, 22, 26), improve desktop density and predictor typography, keep filters reachable, verify original numbering, clarify excluded raw and intermediate fields and rolling versus complete weeks, label XGBoost artifact roles, group LSTM inputs and explain masks, define abbreviations, and consider a model-input diagram. |
+| Pipeline Audit | Compare matched-partition models visually, consider visual confusion matrices, add majority-reference positive recall, explain scales consistently, link threshold-selection methods, check full-resolution links, and label RAG evaluations small and development-exposed while preserving scientific limits. |
