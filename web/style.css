@@ -2330,6 +2330,32 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .research-view details { padding-block: .65rem; }
 .research-view .section-card details { border-top: 1px solid var(--border-glass); }
 .research-view summary { cursor: pointer; font-weight: 700; }
+.rag-caption, .rag-capability { font-size: .85rem; color: var(--text-secondary); }
+.rag-capability { border-left: 3px solid var(--border-glass); padding-inline-start: .7rem; }
+#rag-orientation { padding-block: 1rem; max-width: 58ch; line-height: 1.55; }
+#rag-orientation p, #rag-source-details p { margin-block: .65rem; }
+#rag-example { white-space: normal; text-align: left; }
+#rag-source-inventory ul { padding-inline-start: 1.3rem; }
+#rag-source-inventory li { margin-block: .35rem; }
+#rag-source-details summary, .cn-evidence-section summary { font-weight: 700; cursor: pointer; }
+.learning-workspace [hidden] { display: none !important; }
+.learning-workspace .cn-session-bar { max-width: 56rem; }
+.learning-workspace #cn-question-container { max-width: 56rem; }
+.learning-workspace :is(summary, a, button, select, input, textarea):focus-visible {
+  outline: 2px solid var(--brand-blue); outline-offset: 3px;
+}
+.learning-workspace #cn-question-text { margin: .85rem 0; font-size: 1.12rem; font-weight: 650; line-height: 1.5; }
+.cn-progress-summary { color: var(--text-secondary); margin-block: .6rem; }
+.cn-evidence-section { border-top: 1px solid var(--border-glass); padding-block: .75rem; }
+.cn-evidence-section p { margin-block: .55rem; }
+.cn-evidence-section .cn-prerequisite-row { padding-block: .55rem; }
+.cn-prerequisite-row summary .cn-prerequisite-status { display: inline-block; margin-inline-start: .6rem; }
+#cn-mastery-report .cn-mastery-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content; }
+#cn-mastery-report .cn-mastery-row small { grid-column: auto; }
+@media (max-width: 600px) {
+  #cn-mastery-report .cn-mastery-row { grid-template-columns: minmax(0, 1fr); }
+  .learning-workspace .card-header { flex-wrap: wrap; }
+}
 .research-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin: 0 0 1.2rem; }
 .research-summary div { padding: 1rem; border: 1px solid var(--border-glass); border-radius: .7rem; background: var(--bg-card); }
 .research-summary dt { font-size: .85rem; color: var(--text-secondary); }

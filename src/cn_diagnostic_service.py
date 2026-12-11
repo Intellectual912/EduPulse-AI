@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from src.cn_knowledge_tracing import ConceptMasteryTracker
 
@@ -89,6 +89,7 @@ class CNDiagnosticService:
         }
         self._available_questions = Counter(question["concept_id"] for question in questions)
         self._attempted_questions = set()
+        self._answer_retries = {}
         self._tracker = ConceptMasteryTracker()
         self._lock = Lock()
         self._practice_lock = Lock()
@@ -131,7 +132,7 @@ class CNDiagnosticService:
             for module in sorted(questions)
         ]
 
-    def submit_answer(self, question_id, selected_option):
+    def submit_answer(self, question_id, selected_option, *, retry_token=None):
         """Evaluate an answer and update the associated concept mastery."""
 
         if question_id not in self._questions:
@@ -149,21 +150,25 @@ class CNDiagnosticService:
 
         with self._lock:
             if question_id in self._attempted_questions:
+                cached = self._answer_retries.get(question_id)
+                if retry_token is not None and cached and cached[:2] == (retry_token, selected_option):
+                    return cached[2].copy()
                 raise ValueError("Question has already been attempted.")
             mastery = self._tracker.update(concept_id, correct)
             self._attempted_questions.add(question_id)
-            evidence_revision = len(self._attempted_questions)
-
-        return {
-            "question_id": question_id,
-            "concept_id": concept_id,
-            "correct": correct,
-            "correct_option": question["correct_option"],
-            "explanation": question["explanation"],
-            "mastery": mastery,
-            "mastery_percentage": round(mastery * 100, 2),
-            "evidence_revision": evidence_revision,
-        }
+            result = {
+                "question_id": question_id,
+                "concept_id": concept_id,
+                "correct": correct,
+                "correct_option": question["correct_option"],
+                "explanation": question["explanation"],
+                "mastery": mastery,
+                "mastery_percentage": round(mastery * 100, 2),
+                "evidence_revision": len(self._attempted_questions),
+            }
+            if retry_token is not None:
+                self._answer_retries[question_id] = (retry_token, selected_option, result)
+            return result.copy()
 
     def _concept_progress(self):
         """Take a consistent snapshot, including prerequisite concepts in other modules."""
@@ -210,6 +215,8 @@ class CNDiagnosticService:
             "prerequisite_report": prerequisites,
             "coaching_recommendations": self._coaching_recommendations(progress, mastery, prerequisites),
             "evidence_revision": sum(concept["questions_attempted"] for concept in mastery),
+            "criteria": {"minimum_attempts": MINIMUM_ATTEMPTS, "mastery_threshold": MASTERY_THRESHOLD},
+            "bkt_parameters": asdict(self._tracker.parameters),
         }
 
     @staticmethod
@@ -296,7 +303,11 @@ class CNDiagnosticService:
         return report
 
     def _coaching_recommendations(self, progress, mastery, prerequisite_report):
-        steps = self._ranked_coaching_steps(progress, mastery, prerequisite_report)
+        ready = {row["concept_id"] for row in prerequisite_report if row["readiness"] in {"Ready", "No prerequisites"}}
+        steps = [
+            step for step in self._ranked_coaching_steps(progress, mastery, prerequisite_report)
+            if step["kind"] == "assessment" or step["concept_id"] in ready
+        ]
         # The compact coaching report includes at most one reinforcement suggestion.
         practice = next((step for step in steps if step["kind"] == "reinforcement"), None)
         recommendations = [step for step in steps if step["kind"] != "reinforcement"]
@@ -366,22 +377,26 @@ class CNDiagnosticService:
             in_scope = concept_id in self._concept_scope
             blocked_by = blockers[concept_id]
             if blocked_by:
+                reason_code = "prerequisites"
                 needs = ", ".join(
                     f"{item['concept_name']} (Module {item['module']}: {item['status'].lower()})"
                     for item in blocked_by
                 )
                 reason = f"Wait for prerequisite evidence to meet the readiness criteria: {needs}."
             elif kind == "assessment" and self._available_questions[concept_id] < MINIMUM_ATTEMPTS:
+                reason_code = "insufficient_items"
                 reason = step["action"]
             else:
                 minutes = STUDY_ACTIVITY_MINUTES[kind]
                 if minutes <= remaining:
                     activities.append({**step, "minutes": minutes, "in_session_scope": in_scope})
                     remaining -= minutes
-                continue
+                    continue
+                reason_code = "time_budget"
+                reason = f"This {minutes}-minute activity did not fit the remaining {remaining}-minute budget at its priority."
 
             details = {key: step[key] for key in ("concept_id", "concept_name", "module", "kind")}
-            deferred.append({**details, "reason": reason})
+            deferred.append({**details, "reason": reason, "reason_code": reason_code})
 
         return {
             "study_date": study_date,

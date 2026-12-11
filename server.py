@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, field_validator
 
 from src import cn_diagnostic_service
+from src.textbook_catalog import EMBEDDING_MODEL, SUBJECTS, textbook_catalog
 from src.runtime_limits import ApiBodyLimit, CapacityExceeded, GenerationBudget, SessionStore
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +31,7 @@ MODEL_PATH = os.path.join(BASE_DIR, "models", "risk_classifier.joblib")
 COMPARISON_XGBOOST_ARTIFACT = "xgboost_comparison_model.joblib"
 RISK_TIER_BOUNDARIES = {"moderate": 25, "elevated": 45, "critical": 70}
 LSTM_CLASSIFICATION_THRESHOLD = 0.50
+RAG_MAX_QUESTION_LENGTH = 2000
 MODEL_CACHE = None
 XGBOOST_LOAD_LOCK = Lock()
 LSTM_MODEL_PATH = os.path.join(
@@ -201,7 +203,7 @@ class SimulationInput(BaseModel):
     num_of_prev_attempts: int = Field(0, ge=0, le=1000)
     studied_credits: int = Field(default=60, description="Legacy input accepted for compatibility. The simulator does not use it.")
 class RAGQuestionInput(BaseModel):
-    question: str = Field(max_length=2000)
+    question: str = Field(max_length=RAG_MAX_QUESTION_LENGTH)
     subject: Optional[str] = Field(default=None, max_length=64)
     top_k: int = 5
 
@@ -213,6 +215,7 @@ class CNAnswerInput(BaseModel):
     session_id: str = Field(max_length=80)
     question_id: str = Field(max_length=80)
     selected_option: str = Field(max_length=16)
+    retry_token: Optional[uuid.UUID] = None
 
 
 class CNStudyPlanInput(BaseModel):
@@ -1122,7 +1125,7 @@ def submit_cn_diagnostic_answer(payload: CNAnswerInput):
     """Submit one answer and update the session's concept mastery."""
     with cn_session(payload.session_id) as service:
         try:
-            return service.submit_answer(payload.question_id, payload.selected_option)
+            return service.submit_answer(payload.question_id, payload.selected_option, retry_token=payload.retry_token)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
@@ -1189,6 +1192,18 @@ def advance_cn_guide(
         raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
+@app.get("/api/rag/capabilities")
+def rag_capabilities():
+    subjects, index_available = textbook_catalog(DATA_DIR)
+    return {
+        "generation_enabled": os.getenv("EDUPULSE_ENABLE_AI") == "1",
+        "index_available": index_available,
+        "embedding_model": EMBEDDING_MODEL,
+        "max_question_length": RAG_MAX_QUESTION_LENGTH,
+        "subjects": subjects,
+    }
+
+
 @app.post("/api/rag/ask", dependencies=[Depends(require_generation)])
 def rag_ask(payload: RAGQuestionInput):
     question = payload.question.strip()
@@ -1205,14 +1220,7 @@ def rag_ask(payload: RAGQuestionInput):
             detail="top_k must be between 1 and 10."
         )
 
-    allowed_subjects = {
-        "Computer Networks",
-        "Theory of Computation",
-        "Information Retrieval",
-        "AIML Scheme and Syllabus",
-    }
-
-    if payload.subject is not None and payload.subject not in allowed_subjects:
+    if payload.subject is not None and payload.subject not in SUBJECTS:
         raise HTTPException(
             status_code=400,
             detail="Invalid subject selected."

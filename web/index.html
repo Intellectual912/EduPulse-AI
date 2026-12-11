@@ -476,14 +476,19 @@
               </select>
               <label for="rag-question">Question</label>
               <textarea id="rag-question" name="question" rows="5" maxlength="2000" required
-                aria-describedby="rag-question-error rag-study-draft"
+                aria-describedby="rag-question-error rag-study-draft rag-question-count"
                 placeholder="E.g. How does TCP congestion control work?"></textarea>
               <p id="rag-question-error" class="rag-form-error" role="alert" hidden>Enter a question to continue.</p>
+              <p id="rag-question-count" class="rag-caption">Up to 2,000 characters · Ctrl or ⌘ + Enter to submit</p>
               <div id="rag-study-draft" class="rag-study-draft" hidden>
                 <p>Study question prepared. Review or edit it before asking.</p>
                 <button type="button" class="rag-copy" id="rag-cancel-study-draft">Cancel study question</button>
               </div>
+              <p id="rag-capability" class="rag-capability" role="status">Checking textbook availability…</p>
+              <button type="button" class="rag-copy" id="rag-recheck" hidden>Recheck availability</button>
               <button id="rag-ask-btn" class="rag-submit" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">Ask Textbook AI</button>
+              <button id="rag-cancel-request" class="rag-copy" type="button" hidden>Stop waiting</button>
+              <button id="rag-return-learning" class="rag-copy" type="button" hidden>Return to learning progress</button>
             </form>
 
             <div class="rag-reading-column">
@@ -502,20 +507,32 @@
                 </p>
                 <div id="rag-citation-status" class="rag-citation-status" aria-live="polite" hidden></div>
                 <article id="rag-answer" aria-labelledby="rag-answer-title" hidden></article>
+                <div id="rag-orientation">
+                  <h4>Start with a topic or a comparison</h4>
+                  <p>Ask for a definition, a worked example or a comparison within the selected sources. Review the retrieved pages alongside the explanation.</p>
+                  <button type="button" class="btn btn-outline" id="rag-example" hidden></button>
+                </div>
               </section>
 
               <section id="rag-references" class="rag-card rag-references" aria-labelledby="rag-references-title" hidden>
-                <h3 id="rag-references-title">Textbook references</h3>
-                <p>Retrieved PDF pages used as context for this question.</p>
+                <h3 id="rag-references-title">Retrieved references</h3>
+                <p>Pages supplied as context. PDF page indices count from the start of each file and may differ from printed page numbers.</p>
                 <ul id="rag-sources"></ul>
               </section>
+              <details class="rag-card rag-references" id="rag-source-details">
+                <summary>Sources and retrieval method</summary>
+                <div id="rag-source-inventory"></div>
+                <p>Search is scoped to the selected subject. BM25 keyword matching and semantic embeddings are combined by reciprocal rank fusion. For recognized comparisons the system can look for both sides before requesting an answer.</p>
+                <p>Up to five ranked passages support the question. A primary and then a backup provider may generate an explanation. If generation fails or evidence is incomplete, the response can show retrieved passages or abstain. Citation checks compare filenames and PDF page indices. Claim-level accuracy still requires review.</p>
+                <p>Small development-exposed retrieval evaluations found all judged evidence groups in the top five for 12 of 13 original answerable cases and 4 of 7 extension cases. These are retrieval results.</p>
+              </details>
             </div>
           </div>
         </div>
       </section>
 
       <!-- TAB 8: KNOWLEDGE TRACING -->
-      <section class="tab-panel" id="panel-knowledge-tracing">
+      <section class="tab-panel learning-workspace" id="panel-knowledge-tracing" aria-labelledby="cn-learning-title">
         <div class="panel-header">
           <div>
             <h2 class="section-heading" id="cn-learning-title" tabindex="-1">Computer Networks Knowledge Tracing</h2>
@@ -523,7 +540,7 @@
           </div>
         </div>
 
-        <div class="glass-card section-card">
+        <div class="glass-card section-card cn-session-bar">
           <div class="form-group">
             <label for="cn-module-select">Module for a new diagnostic</label>
             <select id="cn-module-select" aria-describedby="cn-module-count" disabled>
@@ -532,6 +549,7 @@
               <option value="3">Module 3 - Network Layer</option>
               <option value="4">Module 4 - Transport Layer</option>
               <option value="5">Module 5 - Application Layer</option>
+              <option value="all">All five modules</option>
             </select>
             <p class="card-subtitle" id="cn-module-count" aria-live="polite">Checking available draft questions…</p>
           </div>
@@ -539,13 +557,16 @@
           <div class="cn-session-actions">
             <button class="btn btn-outline" id="cn-resume-btn" type="button" hidden>Resume current session</button>
             <button class="primary-btn" id="cn-start-btn" type="button" disabled>Start diagnostic session</button>
+            <button class="btn btn-outline" id="cn-retry-modules" type="button" hidden>Retry module inventory</button>
           </div>
 
           <p class="card-subtitle">Keep this page open to resume. Progress expires after session inactivity or a server restart.</p>
           <div id="cn-session-status" class="rag-status" aria-live="polite"></div>
 
-          <div id="cn-question-container" hidden>
+        </div>
+        <section class="glass-card section-card" id="cn-question-container" aria-labelledby="cn-question-progress" hidden>
             <h3 id="cn-question-progress" tabindex="-1">Diagnostic Question</h3>
+            <p id="cn-question-meta" class="card-subtitle"></p>
             <div id="cn-question-text"></div>
             <div id="cn-answer-options"></div>
             <button class="primary-btn" id="cn-submit-answer-btn" type="button" disabled>
@@ -553,13 +574,29 @@
             </button>
             <button class="btn btn-outline" id="cn-view-progress" type="button">View progress</button>
             <div id="cn-answer-feedback" class="rag-status" aria-live="polite"></div>
-          </div>
-        </div>
+        </section>
 
         <div class="glass-card section-card" id="cn-mastery-container" hidden>
           <div class="card-header">
-            <h3 class="card-title" id="cn-mastery-title" tabindex="-1">Concept Mastery Report</h3>
+            <h3 class="card-title" id="cn-mastery-title" tabindex="-1">Learning progress</h3>
+            <div class="cn-session-actions">
+              <a class="btn btn-outline" href="#cn-study-plan-title">Study plan</a>
+              <button class="btn btn-outline" id="cn-return-diagnostic" type="button">Return to diagnostic</button>
+            </div>
           </div>
+          <p id="cn-progress-status" role="status"></p>
+          <button class="btn btn-outline" id="cn-retry-progress" type="button" hidden>Retry learning progress</button>
+          <p id="cn-progress-summary" class="cn-progress-summary"></p>
+          <details class="cn-evidence-section" id="cn-mastery-disclosure" open>
+            <summary>Concept mastery</summary>
+            <div id="cn-mastery-report"></div>
+            <details><summary>How mastery is estimated</summary><p id="cn-bkt-method"></p></details>
+          </details>
+          <details class="cn-evidence-section">
+            <summary>Prerequisite readiness</summary>
+            <p>These relationships come from the draft concept catalog. An all-module diagnostic can collect evidence for cross-module prerequisites within one session.</p>
+            <div id="cn-prerequisite-report"></div>
+          </details>
           <section class="cn-study-plan" aria-labelledby="cn-study-plan-title">
             <h4 class="card-title" id="cn-study-plan-title" tabindex="-1">Personalized Study Plan</h4>
             <p class="cn-plan-intro">Choose a date and study time. This rule-based plan uses answers and prerequisite evidence from this diagnostic session.</p>
@@ -633,11 +670,6 @@
             <h4 class="card-title" id="cn-coaching-title">Suggested next steps</h4>
             <ol id="cn-coaching-list"></ol>
           </section>
-          <div id="cn-mastery-report"></div>
-          <div class="cn-prerequisite-section">
-            <h3 class="card-title">Prerequisite Readiness & Learning Recommendations</h3>
-            <div id="cn-prerequisite-report"></div>
-          </div>
         </div>
 
         <p class="section-note">

@@ -43,7 +43,8 @@ function element(tag) {
   };
 }
 
-function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnostic = false, confirm = () => true } = {}) {
+function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnostic = false, confirm = () => true,
+  capabilities = { generation_enabled: true, index_available: true, subjects: [] } } = {}) {
   const elements = new Map();
   const requests = [];
   const get = id => {
@@ -64,6 +65,7 @@ function setup({ load = () => respond(fixture), marked, DOMPurify, copy, diagnos
     AbortController,
     navigator: { clipboard: { writeText: copy } },
     fetch(url, options) {
+      if (url.endsWith('/api/rag/capabilities')) return respond(capabilities);
       requests.push({ url, options });
       return load(url, options);
     },
@@ -109,7 +111,11 @@ test('appends a sanitized Markdown fragment and renders deduplicated references 
   const file = '<notes>.pdf';
   const renderedTable = { before(wrapper) { this.wrapper = wrapper; } };
   const codeBlock = {};
-  const fragment = { nodeType: 11, querySelectorAll(tag) { return tag === 'table' ? [renderedTable] : [codeBlock]; } };
+  const unsafeLink = element('a');
+  unsafeLink.setAttribute('href', 'javascript:alert(1)');
+  const fragment = { nodeType: 11, querySelectorAll(tag) {
+    return tag === 'table' ? [renderedTable] : tag === 'pre' ? [codeBlock] : [unsafeLink];
+  } };
   const marked = { parse(text, options) {
     assert.equal(text, answer);
     assert.equal(options.gfm, true);
@@ -133,6 +139,7 @@ test('appends a sanitized Markdown fragment and renders deduplicated references 
   assert.equal(get('rag-answer').dataset.format, 'markdown');
   assert.equal(renderedTable.wrapper.tabIndex, 0);
   assert.equal(codeBlock.tabIndex, 0);
+  assert.equal(unsafeLink.getAttribute('href'), undefined);
   assert.equal(get('rag-references').hidden, false);
   assert.deepEqual(get('rag-sources').children.map(item => item.children.map(label => label.textContent)), [
     [file, 'PDF page 42'], [file, 'PDF page unavailable'],
@@ -326,6 +333,51 @@ function setupCoaching(loadReport, { loadPlan, submitAnswer, loadPractice, confi
     },
   });
 }
+
+test('capability metadata disables generation while an example remains an editable draft', async () => {
+  const { get, submit, requests } = setup({ capabilities: {
+    generation_enabled: false, index_available: true, max_question_length: 2000,
+    embedding_model: 'all-MiniLM-L6-v2',
+    subjects: [{ subject: 'Computer Networks', scope: 'Overview', example: 'Explain a protocol.', documents: [] }],
+  } });
+  await new Promise(setImmediate);
+  assert.match(get('rag-capability').textContent, /generation is disabled/);
+  get('rag-example').listeners.click();
+  await submit();
+  assert.equal(get('rag-question').value, 'Explain a protocol.');
+  assert.equal(get('rag-ask-btn').disabled, true);
+  assert.equal(requests.length, 0);
+});
+
+test('a subject change supersedes a pending answer even if its result arrives later', async () => {
+  let finish;
+  const { get, submit, requests } = setup({ load: () => new Promise(resolve => { finish = resolve; }) });
+  const pending = submit();
+  get('rag-subject').value = 'Theory of Computation';
+  get('rag-subject').dispatchEvent(new Event('change'));
+  assert.equal(requests[0].options.signal.aborted, true);
+  finish(respond(fixture));
+  await pending;
+  assert.equal(get('rag-answer').hidden, true);
+  assert.match(get('rag-status').textContent, /Stopped waiting/);
+});
+
+test('viewing progress preserves the current option and never records an answer', async () => {
+  const { get, requests } = setupCoaching(() => respond({ evidence_revision: 0, mastery_report: [] }));
+  await new Promise(setImmediate);
+  await get('cn-start-btn').listeners.click();
+  const radio = get('cn-answer-options').children[0].children[0];
+  radio.checked = true;
+  radio.listeners.change();
+  await get('cn-view-progress').listeners.click();
+  assert.equal(get('cn-question-container').hidden, true);
+  assert.equal(get('cn-coaching').hidden, true);
+  get('cn-return-diagnostic').listeners.click();
+  assert.equal(get('cn-answer-options').children[0].children[0], radio);
+  assert.equal(radio.checked, true);
+  assert.equal(get('cn-submit-answer-btn').disabled, false);
+  assert.equal(requests.filter(item => item.url.endsWith('/answer')).length, 0);
+});
 
 function plannerResult(pathname, inputs, overrides = {}) {
   return {

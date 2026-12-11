@@ -73,3 +73,29 @@ The owner accepted the three research views from screenshots for checkpoint pres
 | Cutoff Window | Make the grade-availability assumption prominent, clarify total recorded grades and cumulative full-log click share, remove API field names from learner copy, and consider a nonduplicative trend view. |
 | Feature Catalog | Restore compact family counts (9, 6, 22, 26), improve desktop density and predictor typography, keep filters reachable, verify original numbering, clarify excluded raw and intermediate fields and rolling versus complete weeks, label XGBoost artifact roles, group LSTM inputs and explain masks, define abbreviations, and consider a model-input diagram. |
 | Pipeline Audit | Compare matched-partition models visually, consider visual confusion matrices, add majority-reference positive recall, explain scales consistently, link threshold-selection methods, check full-resolution links, and label RAG evaluations small and development-exposed while preserving scientific limits. |
+
+## Phase 4 educational integration
+
+| Finding | Implemented disposition |
+|---|---|
+| Learners could try generation before discovering the profile was disabled | Show configured availability and index availability in the workspace. Surface verified aggregate scope without redistributing passages. A successful configuration check confirms no provider operation. |
+| A previous request could finish after switching subjects | Abort browser waiting and ignore late results. The backend continues to enforce its request and provider limits. |
+| Progress appended a long report beneath the current question | A separate progress view leaves the diagnostic controls and the learner's choice mounted. Its evidence sections are expandable. All five modules can be assessed in one session when the inventory supports it. |
+| A lost diagnostic response could leave an already-counted answer without visible feedback | Recover the same feedback with a bounded per-question retry receipt. Changed choices and ordinary duplicates remain rejected. |
+| Coaching could suggest dependent instruction while the planner deferred it | Coaching filters instructional steps using the same prerequisite evidence, while diagnostic evidence collection can be recommended separately. |
+| Time-budget omissions were silent | The planner enumerates time, prerequisite, and question-coverage reasons with the unchanged deterministic allocation rules. |
+| Academic and institutional acceptance | Pending faculty validation, source and provider permissions, independent RAG and mastery research, applicable pilot approval and authenticated persistence. Advanced mathematical typesetting, textbook figure retrieval, and adaptive conversational tutoring remain outside verified scope. |
+
+### Phase 4 owner acceptance and Phase 5 follow-ups
+
+The owner accepted Phase 4 for checkpoint preservation on 11 December 2026. The [owner walkthrough](PROJECT_STATUS.md#owner-checkpoint-acceptance--11-december-2026) records the observed functionality and the limits of that acceptance. Earlier findings for Overview, Student Cohort, the individual drawer, Risk Simulator, Cutoff Window, Feature Catalog and Pipeline Audit remain in this register.
+
+| Scope | Open finding or requirement |
+|---|---|
+| Textbook AI | Improve the capability-aware empty answer and disabled-button explanation, add verified subject examples, consider a compact retrieval architecture diagram, and tailor guidance to drafts opened from study activities. |
+| Diagnostic and mastery | Show compact progress indicators. Distinguish provisional mastery estimates, evidence sufficiency, and readiness. Improve the transition from a completed diagnostic into ongoing learning. |
+| Assessment-first planning | Review coaching versus planner prerequisite restrictions. Unassessed prerequisites should not automatically prevent diagnostic evidence collection. Check concept-targeted navigation and remaining item availability so each suggested assessment is actionable. Improve useful allocation while leaving unsupported minutes open. |
+| Planner duplication | Verify the reported possible duplicate content before classifying it as a defect. |
+| Future reassessment | Faculty-verified post-learning reassessment requires a research protocol. Keep repeated items and unverified AI practice outside any new diagnostic BKT evidence. |
+
+Genuine AI acceptance, academic source permissions, faculty verification, empirical model and Knowledge Tracing research, the educational pilot, and institutional readiness remain separate workstreams.

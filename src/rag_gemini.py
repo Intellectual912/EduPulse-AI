@@ -15,6 +15,7 @@ import numpy as np
 from dotenv import load_dotenv
 from groq import AsyncGroq, Groq
 from sentence_transformers import SentenceTransformer
+from src.textbook_catalog import EMBEDDING_MODEL
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -279,7 +280,7 @@ def load_resources():
     if embeddings.ndim != 2:
         raise ValueError("RAG embeddings must be a 2D matrix.")
 
-    model = SentenceTransformer("all-MiniLM-L6-v2")
+    model = SentenceTransformer(EMBEDDING_MODEL)
     # Keep the fourth return value for compatibility with existing callers.
     return chunks, embeddings, model, None
 

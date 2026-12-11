@@ -34,14 +34,29 @@
 - Cutoff Window separates eligible-cohort coverage from the fixed full-log denominator, with exact counts, exclusions, scheduled duration, and an explicitly historical V1 view.
 - Feature Catalog lists the manifest in original order, supports family and definition search, and shows artifact-verified tabular and weekly input representations.
 - Pipeline Audit separates training, validation and the examined 2014J holdout. It presents seven metrics, full confusion counts, and the majority-class baseline. Four revised descriptive figures use reproducible local aggregate calculations. [Reproduction and sources](../reports/research_views_methodology.md)
-- Phase 3 at `6b5b11cb94a3575fdc162a14c9ca61ac7f390264` remains uncommitted for review. Verification passed **247 pytest** in 19.23 s, **46 Node regressions** in 0.117 s, JavaScript syntax and **43 focused loopback checks** including all five CN diagnostic and study-plan workflows and all six reference model predictions. Chrome verified the three research views, keyboard disclosure, failure and empty states, retry and page-level fit at **1440 × 1000**, **1920 × 1080** and **390 × 844**. Wide tables retain internal horizontal scrolling.
+- Phase 3 is saved locally at `093fbcf245499b356199629c221244d6bf17a91d`. Verification passed **247 pytest** in 19.23 s, **46 Node regressions** in 0.117 s, JavaScript syntax and **43 focused loopback checks** including all five CN diagnostic and study-plan workflows and all six reference model predictions. Chrome verified the three research views at **1440 × 1000**, **1920 × 1080** and **390 × 844**. Targeted checkpoint acceptance passed **18 pytest** in 2.85 s. The checkpoint contains all four figures and the aggregate snapshot, and its regeneration uses the checked-in sequence builder's ordering.
+
+## Phase 4 learner experience
+
+- Textbook AI shows configured availability, subject scope with an editable example, corpus counts and publication provenance, safe answers with distinct citation states, and a browser-only **Stop waiting** action. The actual inventory totals 5,287 passages and 1,843 indexed document pages from five files.
+- Knowledge Tracing now separates the current diagnostic from learning progress. Learners can return to the same selection and feedback, resume a session, run a combined assessment, inspect configured BKT criteria, and see which planning activities are deferred and why. Retrying the same diagnostic answer can recover existing feedback without changing the evidence count.
+- The supervised profile keeps external generation off. Local development verification uses an isolated mock-only profile for answer, practice and guided workflows. Genuine provider quality, claim-level validation, item validation, and durable history remain open.
+- Final verification passed **251 pytest** in 17.72 s, **49 Node regressions** in 0.124 s, JavaScript syntax and **39 loopback checks**, with both model outputs for the three reference enrolments unchanged. Chrome exercised the learner journey at **1440 × 1000**, **1920 × 1080** and **390 × 844**, including keyboard progress navigation, restored selections, mocked provider failure, evidence-gap and retry states. The shared rate limit interrupted an expanded QA run. Splitting the mock walkthroughs across separate runs kept the application limit unchanged and verified recovery at all requested sizes.
+
+### Owner checkpoint acceptance — 11 December 2026
+
+The owner accepted the Textbook AI initial workspace, Computer Networks source metadata, and the Information Retrieval first-edition excerpt versus prescribed second-edition disclosure. External AI generation remained disabled.
+
+The owner accepted diagnostic and progress navigation, confirmed preservation of an unsubmitted answer across views, and observed correct-answer feedback. The Module 1 session finished with **22 of 22 questions answered** and **7 of 7 concepts assessed**. Independent concept attempt counts summed to **22**. The completed report displayed mastery estimates with evidence and the configured criterion. Prerequisite readiness classifications agreed with the displayed concept estimates.
+
+New diagnostic evidence invalidated the study plan, and the owner regenerated it after completing the diagnostic. **Study with Textbook AI** prepared a **287-character editable draft** without automatic submission. The owner did not independently inspect its exact wording. Phase 4 is accepted for checkpoint preservation. Generated-answer quality, genuine provider acceptance, faculty academic validation, and institutional approval remain open.
 
 ## Research and institutional roadmap
 
 | Workstream | Next scope and dependencies |
 |---|---|
-| Phase 4 | Refine Textbook AI and Knowledge Tracing experience after Phase 3 acceptance. Genuine provider tests depend on content permissions and explicit authorization. |
-| Phase 5 | Integrated application acceptance and consolidated corrections, including deferred Phase 2 findings and remaining available review wording. |
+| Phase 4 | Owner accepted Textbook AI and Knowledge Tracing for checkpoint preservation. Genuine provider tests depend on content permissions and explicit authorization. |
+| Phase 5 | **Integrated Software Acceptance and Professional Refinement.** Start in the next development session. Consolidate deferred findings across the application and verify suspected defects before implementing corrections. |
 | Machine learning research | Prespecify cutoff comparisons and conventional baselines, student-disjoint chronology, grade-availability sensitivity, calibration, confidence intervals, ablation and subgroup analysis. Approve the protocol and data access before fitting. Use a separate untouched evaluation source for independent final claims. The examined 2014J holdout cannot fill that role. |
 | RAG research | Broaden independently reviewed retrieval benchmarks. Evaluate genuine answer quality, source support and abstention after provider-transmission permissions and live-provider approval. |
 | Knowledge Tracing research | Obtain faculty review of the item bank and concept graph. Collect approved learner evidence before estimating and validating mastery empirically. |

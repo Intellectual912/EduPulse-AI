@@ -1125,6 +1125,10 @@ function renderTextbookAnswer(element, answer) {
         ALLOW_DATA_ATTR: false,
       });
       if (fragment?.nodeType === 11) {
+        fragment.querySelectorAll('a[href]').forEach(link => {
+          if (!/^(https?:\/\/|#)/i.test(link.getAttribute('href') || '')) link.removeAttribute('href');
+          else link.setAttribute('rel', 'noreferrer');
+        });
         fragment.querySelectorAll('table').forEach(table => {
           const scroller = document.createElement('div');
           scroller.className = 'rag-table-scroll';
@@ -1163,11 +1167,14 @@ function renderTextbookReferences(list, sources) {
 
     const name = document.createElement('span');
     name.className = 'rag-source-name';
-    name.textContent = filename;
+    const documentTitle = textbookCapabilities?.subjects?.flatMap(subject => subject.documents)
+      .find(document => document.source === filename)?.title;
+    name.textContent = documentTitle || filename;
 
     const pageLabel = document.createElement('span');
     pageLabel.className = 'rag-source-page';
-    pageLabel.textContent = page === null ? 'PDF page unavailable' : 'PDF page ' + page;
+    pageLabel.textContent = (page === null ? 'PDF page unavailable' : 'PDF page ' + page) +
+      (documentTitle ? ' · ' + filename : '');
 
     item.append(name, pageLabel);
     list.append(item);
@@ -1235,159 +1242,240 @@ function openTextbookStudyPrompt(prompt) {
   switchTab('textbook');
   subjectSelect.value = 'Computer Networks';
   questionInput.value = prompt;
+  subjectSelect.dispatchEvent(new Event('change'));
   questionInput.dispatchEvent(new Event('input'));
   textbookStudyDraft = previous;
   document.getElementById('rag-study-draft').hidden = false;
+  document.getElementById('rag-return-learning').hidden = false;
   questionInput.focus();
   questionInput.setSelectionRange(0, 0);
   questionInput.scrollTop = 0;
 }
 
+let textbookCapabilities = null;
+
+function generationBlock() {
+  if (textbookCapabilities?.generation_enabled === false) return 'External AI generation is disabled in this profile.';
+  if (textbookCapabilities?.index_available === false) return 'Required textbook retrieval resources are unavailable.';
+  return '';
+}
+
 function initTextbookAI() {
-  const form = document.getElementById('rag-form');
+  const el = id => document.getElementById('rag-' + id);
+  const form = el('form');
   if (!form) return;
-
-  const askButton = document.getElementById('rag-ask-btn');
-  const questionInput = document.getElementById('rag-question');
-  const questionError = document.getElementById('rag-question-error');
-  const subjectSelect = document.getElementById('rag-subject');
-  const status = document.getElementById('rag-status');
-  const citationStatus = document.getElementById('rag-citation-status');
-  const submitted = document.getElementById('rag-submitted');
-  const submittedQuestion = document.getElementById('rag-submitted-question');
-  const submittedSubject = document.getElementById('rag-submitted-subject');
-  const answerElement = document.getElementById('rag-answer');
-  const references = document.getElementById('rag-references');
-  const sources = document.getElementById('rag-sources');
-  const copyButton = document.getElementById('rag-copy-btn');
-  const copyStatus = document.getElementById('rag-copy-status');
+  const question = el('question');
+  const subject = el('subject');
+  const ask = el('ask-btn');
+  const status = el('status');
+  const answer = el('answer');
+  const example = el('example');
+  const recheck = el('recheck');
   let currentAnswer = '';
+  let request = null;
+  let checkVersion = 0;
+  let maxLength = 2000;
 
-  const updateStatus = (state, message) => {
+  function updateStatus(state, message) {
     status.dataset.state = state;
     status.textContent = message;
-  };
+  }
 
-  questionInput.addEventListener('input', () => {
-    questionError.hidden = true;
-    questionInput.removeAttribute('aria-invalid');
+  function controls() {
+    ask.disabled = !!request || !!generationBlock();
+    ask.textContent = request ? 'Finding an answer…' : 'Ask Textbook AI';
+    el('cancel-request').hidden = !request;
+  }
+
+  function cancelWaiting() {
+    if (!request) return;
+    request.abort();
+    request = null;
+    controls();
+    el('orientation').hidden = false;
+    updateStatus('empty', 'Stopped waiting in this browser. Work already accepted by the server may continue.');
+  }
+
+  function updateCounter() {
+    el('question-count').textContent = question.value.length.toLocaleString() + ' / ' +
+      maxLength.toLocaleString() + ' characters · Ctrl or ⌘ + Enter';
+  }
+
+  function updateSubject() {
+    const entry = textbookCapabilities?.subjects?.find(item => item.subject === subject.value);
+    const inventory = el('source-inventory');
+    inventory.replaceChildren();
+    example.hidden = !entry;
+    if (!entry) return;
+    example.textContent = entry.example;
+    const scope = document.createElement('p');
+    scope.textContent = entry.scope;
+    const list = document.createElement('ul');
+    for (const item of entry.documents) {
+      const row = document.createElement('li');
+      row.textContent = item.title + (item.chunks ? ' · ' + item.chunks.toLocaleString() +
+        ' passages across ' + item.indexed_pages.toLocaleString() + ' indexed pages' : ' · Index coverage unavailable');
+      list.append(row);
+    }
+    const model = document.createElement('p');
+    model.textContent = 'Semantic embedding model: ' + textbookCapabilities.embedding_model + '.';
+    inventory.append(scope, list, model);
+  }
+
+  async function checkAvailability() {
+    const version = ++checkVersion;
+    recheck.hidden = true;
+    el('capability').textContent = 'Checking textbook availability…';
+    try {
+      const response = await fetch(API_BASE + '/api/rag/capabilities');
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (version !== checkVersion) return;
+      if (typeof data.generation_enabled !== 'boolean' || typeof data.index_available !== 'boolean') throw new Error();
+      textbookCapabilities = data;
+      if (Number.isInteger(data.max_question_length) && data.max_question_length > 0) {
+        maxLength = question.maxLength = data.max_question_length;
+      }
+      el('capability').textContent = generationBlock() || 'Generation is enabled by configuration. Provider availability is unverified.';
+      if (!data.generation_enabled && !data.index_available) {
+        el('capability').textContent += ' Required textbook retrieval resources are also unavailable.';
+      }
+      recheck.hidden = data.index_available;
+    } catch {
+      if (version !== checkVersion) return;
+      el('capability').textContent = generationBlock() || 'Textbook configuration and readiness are unknown.';
+      recheck.hidden = false;
+    }
+    updateCounter();
+    updateSubject();
+    controls();
+  }
+
+  question.addEventListener('input', () => {
+    el('question-error').hidden = true;
+    question.removeAttribute('aria-invalid');
     dismissTextbookStudyDraft();
+    updateCounter();
   });
-
-  subjectSelect.addEventListener('change', () => dismissTextbookStudyDraft());
-  document.getElementById('rag-cancel-study-draft')?.addEventListener('click', () => {
+  subject.addEventListener('change', () => {
+    cancelWaiting();
+    dismissTextbookStudyDraft();
+    updateSubject();
+  });
+  example.addEventListener('click', () => {
+    cancelWaiting();
+    question.value = example.textContent;
+    question.dispatchEvent(new Event('input'));
+    question.focus();
+  });
+  el('cancel-request').addEventListener('click', () => { cancelWaiting(); question.focus(); });
+  el('recheck').addEventListener('click', checkAvailability);
+  el('return-learning').addEventListener('click', openLearningSupport);
+  el('cancel-study-draft').addEventListener('click', () => {
     dismissTextbookStudyDraft(true);
-    questionInput.focus();
+    updateSubject();
+    updateCounter();
+    question.focus();
   });
-
-  questionInput.addEventListener('keydown', event => {
+  question.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      if (!askButton.disabled) form.requestSubmit();
+      if (!ask.disabled) form.requestSubmit();
     }
   });
-
-  copyButton.addEventListener('click', async () => {
+  el('copy-btn').addEventListener('click', async () => {
     if (!currentAnswer) return;
-    const answerToCopy = currentAnswer;
+    const copied = currentAnswer;
     let message;
     try {
-      await navigator.clipboard.writeText(answerToCopy);
+      await navigator.clipboard.writeText(copied);
       message = 'Answer copied.';
     } catch {
       message = 'Select the answer text to copy it.';
     }
-    if (answerToCopy === currentAnswer) {
-      copyStatus.hidden = false;
-      copyStatus.textContent = message;
+    if (copied === currentAnswer) {
+      el('copy-status').hidden = false;
+      el('copy-status').textContent = message;
     }
   });
+  updateCounter();
+  checkAvailability();
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (askButton.disabled) return;
-
-    const question = questionInput.value.trim();
-    const subject = subjectSelect.value;
-    if (!question) {
-      questionError.hidden = false;
-      questionInput.setAttribute('aria-invalid', 'true');
-      questionInput.focus();
+    if (request || generationBlock()) return;
+    const draft = question.value.trim();
+    const topic = subject.value;
+    if (!draft || draft.length > maxLength) {
+      const error = el('question-error');
+      error.textContent = draft ? 'Use at most ' + maxLength.toLocaleString() + ' characters.' : 'Enter a question to continue.';
+      error.hidden = false;
+      question.setAttribute('aria-invalid', 'true');
+      question.focus();
       return;
     }
 
     dismissTextbookStudyDraft();
     currentAnswer = '';
-    askButton.disabled = true;
-    askButton.textContent = 'Finding an answer?';
-    answerElement.hidden = true;
-    answerElement.replaceChildren();
-    references.hidden = true;
-    sources.replaceChildren();
-    copyButton.hidden = true;
-    copyStatus.hidden = true;
-    copyStatus.textContent = '';
-    submittedSubject.textContent = subject;
-    submittedQuestion.textContent = question;
-    submitted.hidden = false;
-    updateStatus('loading', 'Searching the textbook and preparing your answer?');
-    renderTextbookCitationStatus(citationStatus);
-
-    if (window.matchMedia?.('(max-width: 760px)')?.matches) {
-      status.closest('.rag-reader')?.scrollIntoView({ block: 'start' });
-    }
+    request = new AbortController();
+    const { signal } = request;
+    controls();
+    for (const id of ['answer', 'references', 'copy-btn', 'copy-status', 'orientation']) el(id).hidden = true;
+    answer.replaceChildren();
+    el('sources').replaceChildren();
+    el('copy-status').textContent = '';
+    el('submitted-subject').textContent = topic;
+    el('submitted-question').textContent = draft;
+    el('submitted').hidden = false;
+    updateStatus('loading', 'Searching the selected sources and preparing an answer…');
+    renderTextbookCitationStatus(el('citation-status'));
+    if (window.matchMedia?.('(max-width: 760px)')?.matches) status.closest('.rag-reader')?.scrollIntoView({ block: 'start' });
 
     try {
       const response = await fetch(API_BASE + '/api/rag/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, subject, top_k: 5 }),
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: draft, subject: topic, top_k: 5 }),
       });
-
       const data = await response.json().catch(() => null);
+      if (signal.aborted) return;
       if (!response.ok) {
-        const detail = typeof data?.detail === 'string' ? data.detail : 'Textbook AI could not complete the request.';
-        throw new Error(detail);
+        throw new Error(typeof data?.detail === 'string' ? data.detail : 'Textbook AI could not complete the request.');
       }
-      if (typeof data?.answer !== 'string' || !data.answer.trim()) {
-        throw new Error('No answer was returned. Please try again.');
-      }
+      if (typeof data?.answer !== 'string' || !data.answer.trim()) throw new Error('No answer was returned. Please try again.');
 
       currentAnswer = data.answer.trim();
-      renderTextbookAnswer(answerElement, currentAnswer);
-      answerElement.hidden = false;
-      copyButton.hidden = false;
-      references.hidden = renderTextbookReferences(sources, data.sources) === 0;
-      renderTextbookCitationStatus(citationStatus, data);
-
-      const legacyMode = data.fallback
-        ? (data.provider === 'OpenRouter (Backup)' ? 'backup' : 'retrieval_only')
-        : 'primary';
+      renderTextbookAnswer(answer, currentAnswer);
+      answer.hidden = el('copy-btn').hidden = false;
+      const references = el('references');
+      references.hidden = renderTextbookReferences(el('sources'), data.sources) === 0;
+      renderTextbookCitationStatus(el('citation-status'), data);
+      const legacyMode = data.fallback ? (data.provider === 'OpenRouter (Backup)' ? 'backup' : 'retrieval_only') : 'primary';
       switch (data.generation_mode ?? legacyMode) {
         case 'backup':
-          updateStatus('backup', 'Generated with OpenRouter, the backup provider.');
+          updateStatus('backup', data.provider === 'OpenRouter (Backup)' ? 'Generated with OpenRouter, the backup provider.' :
+            'Generated via the backup provider' + (data.provider ? ' · ' + data.provider : '') + '.');
           break;
         case 'retrieval_only':
           updateStatus('retrieval_only', data.grounding_status === 'insufficient_sources'
-            ? (references.hidden
-              ? 'No usable passages were available in the selected sources.'
-              : 'The retrieved passages do not cover the full question.')
+            ? (references.hidden ? 'No usable passages were available in the selected sources.' :
+              'The retrieved passages do not cover the full question.')
             : 'Answer generation is unavailable. Showing retrieved passages.');
           break;
         default:
           updateStatus('primary', 'Generated with ' + (data.provider || 'Textbook AI') + '.');
       }
     } catch (error) {
-      updateStatus('error', error instanceof TypeError
-        ? 'Could not reach Textbook AI. Please try again.'
-        : error.message);
+      if (signal.aborted) return;
+      updateStatus('error', error instanceof TypeError ? 'Could not reach Textbook AI. Please try again.' : error.message);
+      el('orientation').hidden = false;
     } finally {
-      askButton.disabled = false;
-      askButton.textContent = 'Ask Textbook AI';
+      if (!signal.aborted) {
+        request = null;
+        controls();
+      }
     }
   });
 }
-
 // ==========================================================================
 // Tab 8: Computer Networks Knowledge Tracing
 // ==========================================================================
@@ -1492,6 +1580,11 @@ function initCNPractice(getSessionId) {
 
   generate.addEventListener('click', async () => {
     if (!context || controller || context.session !== getSessionId()) return;
+    const unavailable = generationBlock();
+    if (unavailable) {
+      setStatus(unavailable, 'error');
+      return;
+    }
     controller = new AbortController();
     const { signal } = controller;
     generate.disabled = true;
@@ -1688,6 +1781,11 @@ function initCNPractice(getSessionId) {
       title.textContent = guided ? 'Guided learning' : 'Concept practice';
       topic.textContent = `${activity.concept_name} · Module ${activity.module}`;
       panel.hidden = false;
+      const unavailable = generationBlock();
+      if (unavailable) {
+        generate.disabled = true;
+        setStatus(unavailable + ' You can continue the diagnostic or prepare a study question.', 'empty');
+      }
       title.focus();
     },
     reset,
@@ -1776,7 +1874,9 @@ function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
     }
     for (const step of plan.deferred) {
       const item = document.createElement('li');
-      item.textContent = `${step.concept_name} · Module ${step.module}. ${step.reason}`;
+      const reasonLabel = { prerequisites: 'Prerequisites', insufficient_items: 'Question coverage', time_budget: 'Time budget' };
+      const category = reasonLabel[step.reason_code];
+      item.textContent = `${step.concept_name} · Module ${step.module}. ${category ? category + ' · ' : ''}${step.reason}`;
       deferredList.appendChild(item);
     }
     deferred.hidden = plan.deferred.length === 0;
@@ -1863,6 +1963,11 @@ function initKnowledgeTracing() {
   const masteryTitle = document.getElementById('cn-mastery-title');
   const masteryReport = document.getElementById('cn-mastery-report');
   const prerequisiteReport = document.getElementById('cn-prerequisite-report');
+  const returnDiagnostic = document.getElementById('cn-return-diagnostic');
+  const progressStatus = document.getElementById('cn-progress-status');
+  const progressSummary = document.getElementById('cn-progress-summary');
+  const retryReport = document.getElementById('cn-retry-progress');
+  const retryModules = document.getElementById('cn-retry-modules');
   const viewProgress = document.getElementById('cn-view-progress');
   const coaching = document.getElementById('cn-coaching');
   const coachingList = document.getElementById('cn-coaching-list');
@@ -1878,6 +1983,8 @@ function initKnowledgeTracing() {
   let currentIndex = 0;
   let selectedOption = null;
   let answered = false;
+  let activeView = 'diagnostic';
+  let retryToken;
   let sessionController;
   let masteryController;
   const availableModules = new Map();
@@ -1885,32 +1992,48 @@ function initKnowledgeTracing() {
   const practice = initCNPractice(currentSession);
   const planner = initStudyPlanner(
     currentSession,
-    inScope => (inScope ? progress : moduleSelect).focus(),
+    inScope => {
+      if (inScope) showDiagnostic();
+      else moduleSelect.focus();
+    },
     practice.open,
   );
 
+  const moduleKey = value => value === 'all' ? null : Number(value);
+  const moduleName = module => module === null ? 'all-module' : 'Module ' + module;
+
   function showModuleCount() {
-    const module = availableModules.get(Number(moduleSelect.value));
+    const key = moduleKey(moduleSelect.value);
+    const module = availableModules.get(key);
     if (module) {
-      const count = module.question_count;
-      moduleCount.textContent = `${count} draft ${count === 1 ? 'question' : 'questions'} in this module.`;
+      moduleCount.textContent = `${module.question_count} draft questions across ${module.concept_count ?? 'available'} concepts.` +
+        (key === null ? ' This longer diagnostic collects cross-module prerequisite evidence in one session.' : '');
     }
   }
 
   async function loadModules() {
+    retryModules.hidden = true;
     try {
       const response = await fetch(`${API_BASE}/api/cn-knowledge-tracing/modules`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'Could not load diagnostic modules.');
 
+      availableModules.clear();
       for (const module of data.modules) availableModules.set(module.module, module);
+      if ([1, 2, 3, 4, 5].every(module => availableModules.has(module))) {
+        availableModules.set(null, {
+          concept_count: data.modules.reduce((sum, module) => sum + module.concept_count, 0),
+          question_count: data.modules.reduce((sum, module) => sum + module.question_count, 0),
+        });
+      }
       const options = Array.from(moduleSelect.options);
       for (const option of options) {
-        option.disabled = !availableModules.has(Number(option.value));
+        option.disabled = !availableModules.has(moduleKey(option.value));
       }
       const firstAvailable = options.find(option => !option.disabled);
       if (!firstAvailable) {
         moduleCount.textContent = 'No diagnostic modules are available.';
+        retryModules.hidden = false;
         return;
       }
       moduleSelect.value = firstAvailable.value;
@@ -1919,17 +2042,19 @@ function initKnowledgeTracing() {
       showModuleCount();
     } catch (error) {
       moduleCount.textContent = error.message;
+      retryModules.hidden = false;
     }
   }
 
   moduleSelect.addEventListener('change', showModuleCount);
+  retryModules.addEventListener('click', loadModules);
   resumeButton.addEventListener('click', () => {
     if (!sessionId) return;
     const practicePanel = document.getElementById('cn-practice');
     const planResult = document.getElementById('cn-plan-result');
     if (!masteryContainer.hidden && !practicePanel.hidden) document.getElementById('cn-practice-title').focus();
     else if (!masteryContainer.hidden && !planResult.hidden) document.getElementById('cn-study-plan-title').focus();
-    else if (!masteryContainer.hidden) masteryTitle.focus();
+    else if (activeView === 'progress') masteryTitle.focus();
     else progress.focus();
   });
   loadModules();
@@ -1939,9 +2064,13 @@ function initKnowledgeTracing() {
 
     selectedOption = null;
     answered = false;
+    retryToken = window.crypto?.randomUUID?.();
 
     progress.textContent =
       `Question ${currentIndex + 1} of ${questions.length}`;
+    document.getElementById('cn-question-meta').textContent =
+      `${currentIndex} answered · ${moduleName(sessionModule)} diagnostic` +
+      (item.concept_name ? ' · ' + item.concept_name : '');
 
     questionText.textContent = item.question;
     optionsContainer.replaceChildren();
@@ -1972,13 +2101,38 @@ function initKnowledgeTracing() {
     submitButton.textContent = 'Submit Answer';
   }
 
-  function clearMasteryReport(keepOpen = false) {
+  function clearMasteryReport() {
     masteryController?.abort();
-    masteryContainer.hidden = !keepOpen;
+    progressStatus.textContent = '';
+    progressSummary.textContent = '';
+    retryReport.hidden = true;
     coaching.hidden = true;
     coachingList.replaceChildren();
     masteryReport.replaceChildren();
     prerequisiteReport.replaceChildren();
+  }
+
+  function showDiagnostic() {
+    if (!sessionId || currentIndex >= questions.length) return;
+    activeView = 'diagnostic';
+    masteryController?.abort();
+    masteryContainer.hidden = true;
+    questionContainer.hidden = false;
+    progress.focus();
+  }
+
+  function expireDiagnostic() {
+    sessionController?.abort();
+    masteryController?.abort();
+    sessionId = null;
+    questionContainer.hidden = true;
+    masteryContainer.hidden = true;
+    resumeButton.hidden = true;
+    startButton.textContent = 'Start diagnostic session';
+    practice.reset();
+    planner.reset();
+    status.textContent = CN_EXPIRED_MESSAGE;
+    startButton.focus();
   }
 
   function renderCoachingRecommendations(steps) {
@@ -2014,6 +2168,13 @@ function initKnowledgeTracing() {
 
   async function loadMasteryReport(focus = true) {
     if (!sessionId) return;
+    activeView = 'progress';
+    questionContainer.hidden = true;
+    masteryContainer.hidden = false;
+    returnDiagnostic.hidden = currentIndex >= questions.length;
+    retryReport.hidden = true;
+    progressStatus.textContent = 'Loading learning progress…';
+    if (focus) masteryTitle.focus();
     masteryController?.abort();
     masteryController = new AbortController();
     const { signal } = masteryController;
@@ -2024,25 +2185,39 @@ function initKnowledgeTracing() {
       );
 
       if (!response.ok) {
-        throw new Error(response.status === 404 ? CN_EXPIRED_MESSAGE : 'Could not load mastery report.');
+        if (signal.aborted) return;
+        if (response.status === 404) { expireDiagnostic(); return; }
+        throw new Error('Could not load learning progress.');
       }
 
       const data = await response.json();
-      if (signal.aborted) return;
+      if (signal.aborted || activeView !== 'progress') return;
       planner.observe(data.evidence_revision);
+      progressStatus.textContent = '';
       masteryReport.replaceChildren();
+      const rows = data.mastery_report || [];
+      const attempted = rows.filter(item => item.questions_attempted > 0).length;
+      progressSummary.textContent = `${data.evidence_revision ?? 0} of ${questions.length} questions answered · ${attempted} of ${rows.length} concepts assessed · ${moduleName(sessionModule)} diagnostic`;
+      const criteria = data.criteria;
+      const parameters = data.bkt_parameters;
+      document.getElementById('cn-bkt-method').textContent = criteria && parameters
+        ? `Bayesian Knowledge Tracing updates the estimate for the answered concept from correct or incorrect responses. Configured initial mastery ${parameters.initial_mastery}, learning ${parameters.learn_probability}, guessing ${parameters.guess_probability}, and slipping ${parameters.slip_probability}. Readiness uses at least ${criteria.minimum_attempts} attempts and a ${Math.round(criteria.mastery_threshold * 100)}% estimate. These are prototype settings. VTU proficiency has not been calibrated or validated.`
+        : 'Bayesian Knowledge Tracing updates a concept estimate with each diagnostic response.';
 
-      (data.mastery_report || []).forEach(item => {
+      rows.forEach(item => {
         const row = document.createElement('div');
         row.className = 'cn-mastery-row';
 
         const name = document.createElement('span');
-        name.textContent = item.concept_name;
+        name.textContent = item.concept_name + (item.module ? ' · Module ' + item.module : '');
 
         const value = document.createElement('strong');
         value.textContent = item.questions_attempted === 0
           ? 'Not assessed'
-          : `${item.mastery_percentage}% estimated mastery`;
+          : criteria && item.questions_attempted < criteria.minimum_attempts
+            ? 'Insufficient evidence for readiness'
+            : `${item.mastery_percentage}% estimated mastery` + (criteria
+              ? (item.mastery >= criteria.mastery_threshold ? ' · Meets configured criterion' : ' · Below configured criterion') : '');
 
         const attempts = document.createElement('small');
         attempts.textContent = `Questions attempted: ${item.questions_attempted}`;
@@ -2054,10 +2229,10 @@ function initKnowledgeTracing() {
       prerequisiteReport.replaceChildren();
 
       (data.prerequisite_report || []).forEach(item => {
-        const row = document.createElement('div');
+        const row = document.createElement('details');
         row.className = 'cn-prerequisite-row';
 
-        const name = document.createElement('strong');
+        const name = document.createElement('summary');
         name.textContent = item.concept_name;
 
         const readiness = document.createElement('span');
@@ -2067,7 +2242,8 @@ function initKnowledgeTracing() {
         const recommendation = document.createElement('p');
         recommendation.textContent = item.recommendation;
 
-        row.append(name, readiness, recommendation);
+        name.append(readiness);
+        row.append(name, recommendation);
 
         if (item.prerequisites && item.prerequisites.length > 0) {
           const list = document.createElement('ul');
@@ -2091,20 +2267,28 @@ function initKnowledgeTracing() {
         prerequisiteReport.appendChild(row);
       });
 
-      renderCoachingRecommendations(data.coaching_recommendations || []);
-      masteryContainer.hidden = false;
-      if (focus) masteryTitle.focus();
+      if (data.evidence_revision === 0) {
+        renderCoachingRecommendations([]);
+        progressStatus.textContent = 'Start by answering diagnostic questions. Early plans prioritize collecting evidence.';
+      } else {
+        renderCoachingRecommendations(data.coaching_recommendations || []);
+      }
     } catch (error) {
-      if (!signal.aborted) status.textContent = `Mastery report error: ${error.message}`;
+      if (!signal.aborted) {
+        progressStatus.textContent = error.message;
+        retryReport.hidden = false;
+      }
     }
   }
 
   viewProgress.addEventListener('click', () => loadMasteryReport());
+  returnDiagnostic.addEventListener('click', showDiagnostic);
+  retryReport.addEventListener('click', () => loadMasteryReport());
 
   startButton.addEventListener('click', async () => {
     if (startButton.disabled) return;
-    const requestedModule = Number(moduleSelect.value);
-    if (sessionId && !window.confirm(`Start a new Module ${requestedModule} diagnostic? Your current Module ${sessionModule} session, plan and practice progress will be replaced.`)) return;
+    const requestedModule = moduleKey(moduleSelect.value);
+    if (sessionId && !window.confirm(`Start a new ${moduleName(requestedModule)} diagnostic? Your current ${moduleName(sessionModule)} session, plan and practice progress will be replaced.`)) return;
     startButton.disabled = true;
     startButton.textContent = 'Starting...';
     status.textContent = 'Creating diagnostic session...';
@@ -2136,18 +2320,21 @@ function initKnowledgeTracing() {
       sessionModule = requestedModule;
       questions = data.questions;
       currentIndex = 0;
+      document.getElementById('cn-mastery-disclosure').open = requestedModule !== null;
       practice.reset();
       planner.reset();
       clearMasteryReport();
       dismissTextbookStudyDraft(true);
       resumeButton.hidden = false;
-      resumeButton.textContent = `Resume Module ${sessionModule} session`;
+      resumeButton.textContent = `Resume ${moduleName(sessionModule)} session`;
 
-      status.textContent =
-        'Diagnostic session started. Mastery estimates and practice are saved only for this session.';
+      const idleMinutes = data.idle_timeout_seconds / 60;
+      status.textContent = `Started the ${moduleName(sessionModule)} diagnostic.` +
+        (Number.isFinite(idleMinutes) ? ` It expires after ${Number(idleMinutes.toFixed(1))} minutes of inactivity.` : '') +
+        ' Mastery and practice are kept only in this session.';
 
-      questionContainer.hidden = false;
       renderQuestion();
+      showDiagnostic();
     } catch (error) {
       status.textContent = `Error: ${error.message}${sessionId ? ' Your displayed progress has been kept.' : ''}`;
     } finally {
@@ -2171,6 +2358,7 @@ function initKnowledgeTracing() {
       }
 
       renderQuestion();
+      progress.focus();
       return;
     }
 
@@ -2191,7 +2379,8 @@ function initKnowledgeTracing() {
           body: JSON.stringify({
             session_id: sessionId,
             question_id: questions[currentIndex].question_id,
-            selected_option: selectedOption
+            selected_option: selectedOption,
+            retry_token: retryToken
           })
         }
       );
@@ -2200,20 +2389,21 @@ function initKnowledgeTracing() {
       if (signal.aborted) return;
 
       if (!response.ok) {
-        if (response.status === 404) throw new Error(CN_EXPIRED_MESSAGE);
+        if (response.status === 404) { expireDiagnostic(); return; }
         throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not submit answer.');
       }
 
       answered = true;
       const reportWasOpen = !masteryContainer.hidden;
-      clearMasteryReport(reportWasOpen);
+      clearMasteryReport();
       planner.observe(data.evidence_revision);
 
       feedback.textContent =
         `${data.correct ? 'Correct!' : 'Incorrect.'} ` +
         `Correct answer: ${data.correct_option}. ` +
-        `${data.explanation} ` +
-        `Updated concept mastery: ${data.mastery_percentage}%.`;
+        `${data.explanation}`;
+      document.getElementById('cn-question-meta').textContent =
+        `${currentIndex + 1} answered · ${moduleName(sessionModule)} diagnostic`;
 
       submitButton.textContent =
         currentIndex === questions.length - 1
@@ -2224,8 +2414,7 @@ function initKnowledgeTracing() {
       if (reportWasOpen) await loadMasteryReport(false);
     } catch (error) {
       if (signal.aborted) return;
-      optionInputs.forEach(radio => { radio.disabled = false; });
-      feedback.textContent = `Error: ${error.message}`;
+      feedback.textContent = `${error.message} Retry to recover feedback for the same choice.`;
       submitButton.disabled = false;
     }
   });

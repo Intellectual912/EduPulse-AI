@@ -244,16 +244,25 @@ def test_insufficient_evidence_recommends_assessment_without_a_mastery_claim(cli
     assert single_item["kind"] == "assessment" and "too few items" in single_item["action"]
 
 
-def test_direct_review_follows_prerequisite_assessment(client):
+def test_coaching_defers_instruction_until_prerequisites_are_ready(client):
     session_id = start_session(client, {"module": 2})["session_id"]
     for item in ("advanced-a", "advanced-b"):
         assert submit(client, session_id, item, "B").status_code == 200
 
     steps = report(client, session_id)["coaching_recommendations"]
-    assert [(step["concept_id"], step["kind"]) for step in steps[:3]] == [
-        ("intro", "assessment"), ("single", "assessment"), ("advanced", "study"),
+    assert [(step["concept_id"], step["kind"]) for step in steps[:2]] == [
+        ("intro", "assessment"), ("single", "assessment"),
     ]
-    assert "Guide me through Advanced in Computer Networks" in steps[2]["prompt"]
+    assert not any(step["concept_id"] == "advanced" and step["kind"] == "study" for step in steps)
+    assert any(step["concept_id"] == "mixed" and step["kind"] == "assessment" for step in steps)
+    combined = start_session(client, {})["session_id"]
+    for question in ("intro-a", "intro-b"):
+        assert submit(client, combined, question, "A").status_code == 200
+    for question in ("advanced-a", "advanced-b"):
+        assert submit(client, combined, question, "B").status_code == 200
+    step = next(row for row in report(client, combined)["coaching_recommendations"]
+                if row["concept_id"] == "advanced")
+    assert "Guide me through Advanced in Computer Networks" in step["prompt"]
 
 
 def test_cross_module_prerequisite_requires_evidence_in_current_session(client):
@@ -289,6 +298,27 @@ def study_plan(client, session_id, payload=None):
     return client.post(f"{CN_API}/sessions/{session_id}/study-plan", json=(
         payload if payload is not None else {"study_date": "2028-02-29"}
     ))
+
+
+def test_retry_token_recovers_feedback_without_counting_another_attempt(client):
+    session = start_session(client, {"module": 1})["session_id"]
+    payload = {"session_id": session, "question_id": "intro-a", "selected_option": "A",
+               "retry_token": "12345678-1234-4234-8234-123456789abc"}
+    first = client.post(CN_API + "/answer", json=payload)
+    assert first.status_code == 200
+    assert client.post(CN_API + "/answer", json=payload).json() == first.json()
+    assert client.post(CN_API + "/answer", json={**payload, "selected_option": "B"}).status_code == 400
+    assert report(client, session)["evidence_revision"] == 1
+
+
+def test_planner_records_activities_that_do_not_fit(client):
+    session = start_session(client, {})["session_id"]
+    for question in ("intro-a", "intro-b"):
+        assert submit(client, session, question).status_code == 200
+    plan = study_plan(client, session, {"study_date": "2028-02-29", "available_minutes": 15}).json()
+    assert plan["remaining_minutes"] == 5
+    statuses = {row["reason_code"] for row in plan["deferred"]}
+    assert "time_budget" in statuses and "prerequisites" in statuses
 
 
 @pytest.mark.parametrize("budget", [15, 30, 45, 60])
