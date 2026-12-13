@@ -30,6 +30,7 @@ def providers(monkeypatch):
 
     def configure(primary, backup, *, check_prompt=None):
         def generate(**kwargs):
+            assert "response_format" not in kwargs
             calls.append(("groq", kwargs["model"]))
             if check_prompt:
                 check_prompt(kwargs["messages"][1]["content"])
@@ -42,6 +43,7 @@ def providers(monkeypatch):
             assert request.get_method() == "POST"
             assert timeout == 60
             data = json.loads(request.data)
+            assert "response_format" not in data
             calls.append(("openrouter", data["model"]))
             if isinstance(backup, Exception):
                 raise backup

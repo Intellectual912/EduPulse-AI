@@ -45,18 +45,23 @@ def index(monkeypatch):
 def providers(monkeypatch):
     calls = []
     monkeypatch.setenv("GROQ_API_KEY", "mock")
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "mock")
 
-    def stub(primary, backup=TimeoutError()):
-        def content(output):
+    def stub(primary, backup=TimeoutError(), *, check_primary=None, finish_reason="stop"):
+        def encoded_output(output):
             if isinstance(output, Exception):
                 raise output
-            return json.dumps(output) if isinstance(output, dict) else output
+            return json.dumps({"result": output}) if isinstance(output, dict) else output
 
         async def completion(**kwargs):
             calls.append(("groq", json.loads(kwargs["messages"][1]["content"])))
             assert kwargs["max_completion_tokens"] == 1200
-            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content(primary)))])
+            if check_primary:
+                check_primary(kwargs)
+            return SimpleNamespace(choices=[SimpleNamespace(
+                finish_reason=finish_reason, message=SimpleNamespace(content=encoded_output(primary)),
+            )])
 
         @asynccontextmanager
         async def groq(**kwargs):
@@ -73,14 +78,11 @@ def providers(monkeypatch):
                 assert headers["Content-Type"] == "application/json"
                 data = json.loads(content)
                 assert data["max_tokens"] == 1200
+                assert "response_format" not in data
                 calls.append(("openrouter", json.loads(data["messages"][1]["content"])))
 
                 async def body(**_):
-                    result = backup
-                    if isinstance(result, Exception):
-                        raise result
-                    output = json.dumps(result) if isinstance(result, dict) else result
-                    yield json.dumps({"choices": [{"message": {"content": output}}]}).encode()
+                    yield json.dumps({"choices": [{"message": {"content": encoded_output(backup)}}]}).encode()
 
                 yield SimpleNamespace(raise_for_status=lambda: None, aiter_bytes=body)
             yield SimpleNamespace(stream=stream)
@@ -106,13 +108,63 @@ def test_structured_question_reuses_subject_filtered_retrieval(index, providers)
     assert [item["chunk_id"] for item in message["passages"]] == ["sample-1"]
 
 
+@pytest.mark.parametrize("model", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"])
+def test_practice_requests_closed_groq_schema_with_an_abstention_branch(index, providers, monkeypatch, model):
+    monkeypatch.setenv("GROQ_MODEL", model)
+
+    def check(request):
+        assert request["model"] == model
+        response_format = request["response_format"]
+        assert response_format["type"] == "json_schema"
+        assert response_format["json_schema"]["strict"] is True
+        schema = response_format["json_schema"]["schema"]
+        assert schema["required"] == ["result"]
+        assert schema["properties"]["result"]["anyOf"] == [
+            {"$ref": "#/$defs/PracticeQuestion"}, {"$ref": "#/$defs/PracticeAbstention"},
+        ]
+        definitions = schema["$defs"]
+        for node in [schema, *definitions.values()]:
+            assert node["additionalProperties"] is False
+            assert set(node["required"]) == set(node["properties"])
+        fields = definitions["PracticeQuestion"]["properties"]
+        assert fields["options"]["type"] == "array"
+        assert fields["options"]["items"]["type"] == "string"
+        assert fields["evidence"] == {"$ref": "#/$defs/PracticeEvidence"}
+        assert fields["correct_option"]["enum"] == ["A", "B", "C", "D"]
+        assert definitions["PracticeAbstention"]["properties"]["status"]["enum"] == ["insufficient_evidence"]
+        assert "minItems" not in fields["options"]
+
+    providers(payload(), check_primary=check)
+    assert cn_practice.generate_practice(TOPIC)["status"] == "ready"
+
+
+def test_unlisted_groq_override_uses_the_same_validator_without_structured_parameters(index, providers, monkeypatch):
+    monkeypatch.setenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+    def check(request):
+        assert request["model"] == "llama-3.3-70b-versatile"
+        assert "response_format" not in request
+
+    calls = providers(payload(evidence=[payload()["evidence"]]), payload(), check_primary=check)
+    assert cn_practice.generate_practice(TOPIC)["status"] == "ready"
+    assert [provider for provider, _ in calls] == ["groq", "openrouter"]
+
+
+def test_incomplete_structured_completion_cannot_become_a_ready_item(index, providers):
+    calls = providers(payload(), finish_reason="length")
+    assert cn_practice.generate_practice(TOPIC) == {"status": "invalid_response"}
+    assert [provider for provider, _ in calls] == ["groq", "openrouter"]
+
+
 @pytest.mark.parametrize("bad", [
     "not JSON", "{\"status\":\"ready\",\"status\":\"insufficient_evidence\"}",
     "[" * 2000 + "]" * 2000,
     '```json {"status":"insufficient_evidence"} ```',
     {"status": "insufficient_evidence", "question": "Should not be shown"},
     {key: value for key, value in payload().items() if key != "options"},
+    {key: value for key, value in payload().items() if key != "evidence"},
     payload(options=["A", "B", "C"]), payload(options={"A": "A", "B": "B", "C": "C", "D": "D"}),
+    payload(evidence=[payload()["evidence"]]),
     payload(options=["The channel", "THE CHANNEL.", "Another choice", "Fourth"]),
     payload(options=["", "B", "C", "D"]), payload(correct_option="E"), payload(correct_option=1),
     payload(evidence=payload()["evidence"] | {"passage_id": "unknown"}),
@@ -160,7 +212,7 @@ def test_exact_quote_from_same_passage_still_needs_a_topic_anchor(monkeypatch, i
 
 def test_valid_provenance_does_not_detect_an_incorrect_answer(index):
     incorrect = payload(correct_option="C", explanation="The sender's case carries the information.")
-    item = cn_practice.validate_practice_response(json.dumps(incorrect), {"sample-1": index},
+    item = cn_practice.validate_practice_response(json.dumps({"result": incorrect}), {"sample-1": index},
                                                   cn_practice._topic_anchors(TOPIC["concept_name"]))
     assert item["verification_status"] == "ai_generated_not_faculty_verified"
 

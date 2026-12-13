@@ -60,6 +60,43 @@ class PracticeQuestion(BaseModel):
     evidence: PracticeEvidence
 
 
+class PracticeAbstention(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    status: Literal["insufficient_evidence"]
+
+
+class PracticeCompletion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    result: PracticeQuestion | PracticeAbstention
+
+
+def _structured_schema(value):
+    """Project the validator schema onto Groq's documented strict schema subset."""
+    if isinstance(value, list):
+        return [_structured_schema(element) for element in value]
+    if not isinstance(value, dict):
+        return value
+    # Keep length and cardinality constraints in the local validator.
+    schema = {
+        key: _structured_schema(element)
+        for key, element in value.items()
+        if key not in {"title", "const", "minLength", "maxLength", "minItems", "maxItems"}
+    }
+    if "const" in value:
+        schema["enum"] = [value["const"]]
+    return schema
+
+
+PRACTICE_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "cn_practice_completion",
+        "strict": True,
+        "schema": _structured_schema(PracticeCompletion.model_json_schema()),
+    },
+}
+
+
 def _words(text):
     return re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())
 
@@ -94,10 +131,11 @@ def validate_practice_response(content, passages, anchors):
         payload = json.loads(content, object_pairs_hook=_unique_object)
     except RecursionError as exc:
         raise ValueError("Practice response is nested too deeply.") from exc
-    if payload == {"status": "insufficient_evidence"}:
+    result = PracticeCompletion.model_validate(payload).result
+    if isinstance(result, PracticeAbstention):
         return {"status": "insufficient_evidence"}
 
-    question = PracticeQuestion.model_validate(payload)
+    question = result
     public_fields = [question.question, *question.options]
     if any(ANSWER_CUE.search(unicodedata.normalize("NFKC", value)) for value in public_fields):
         raise ValueError("Practice stem or options explicitly reveal the answer.")
@@ -162,8 +200,9 @@ def generate_practice(concept):
             "supplied evidence for the question, correct answer, and explanation. Topic mentions, headings, "
             "contents, and unsupported inference are insufficient. Use four plausible, distinct options, "
             "one correct answer, and no answer clues in the question, options, or objective. "
-            "Respond with one JSON object without Markdown. If the evidence cannot support a meaningful "
-            'item, return only {"status":"insufficient_evidence"}. Otherwise use exactly these fields: '
+            'Respond with one JSON object with a single "result" property and no Markdown. '
+            'If the evidence cannot support a meaningful item, use {"result":{"status":"insufficient_evidence"}}. '
+            'Otherwise the "result" object uses exactly these fields: '
             'status ("ready"), question, options (four strings in A to D order), correct_option (A, B, C, '
             "or D), explanation, learning_objective, and evidence. Evidence must have passage_id (the exact "
             "chunk_id), source (exact filename), page (one-based PDF page integer), and quote (24 to 280 "
@@ -176,7 +215,7 @@ def generate_practice(concept):
     ]
     result, mode, _, invalid = rag_gemini.generate_with_providers(
         messages, validate=lambda content: validate_practice_response(content, passages, anchors),
-        timeout=PROVIDER_TIMEOUT, max_tokens=1200,
+        timeout=PROVIDER_TIMEOUT, max_tokens=1200, groq_response_format=PRACTICE_RESPONSE_FORMAT,
     )
     if mode == "retrieval_only":
         return {"status": "invalid_response" if invalid else "generation_unavailable"}

@@ -7,7 +7,7 @@ import re
 import math
 import urllib.request
 from pathlib import Path
-from functools import lru_cache
+from functools import lru_cache, partial
 from collections import Counter
 
 import httpx
@@ -23,6 +23,7 @@ CHUNKS_PATH = BASE_DIR / "data" / "processed" / "rag_chunks.jsonl"
 EMBEDDINGS_PATH = BASE_DIR / "data" / "processed" / "rag_embeddings.npy"
 
 RRF_K = 60
+GROQ_STRICT_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
 logger = logging.getLogger(__name__)
 SOURCE_MARKER = re.compile(r"\[Source:\s*([^\]\r\n]*)\]", re.IGNORECASE)
 SOURCE_PAGE = re.compile(r"(.*),\s*PDF page:\s*(.*)", re.IGNORECASE)
@@ -382,19 +383,24 @@ def _hybrid_rank(question, chunks, embeddings, model, candidates):
     return ranked, semantic_scores, keyword_scores, fused_scores
 
 
-def _groq_completion(messages, timeout, max_tokens):
+def _groq_completion(messages, timeout, max_tokens, *, response_format=None):
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("Groq is not configured.")
     request = {"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "messages": messages}
     if max_tokens is not None:
         request["max_completion_tokens"] = max_tokens
+    if response_format is not None and request["model"] in GROQ_STRICT_MODELS:
+        request["response_format"] = response_format
     if timeout is None:
         client = Groq(api_key=api_key)
         response = client.chat.completions.create(**request)
     else:
         response = asyncio.run(_bounded_groq(api_key, request, timeout))
-    return response.choices[0].message.content
+    choice = response.choices[0]
+    if "response_format" in request and choice.finish_reason != "stop":
+        raise ValueError("Structured completion did not finish normally.")
+    return choice.message.content
 
 
 async def _bounded_groq(api_key, request, timeout):
@@ -435,11 +441,12 @@ async def _bounded_openrouter(url, headers, request_data, timeout):
     return body
 
 
-def generate_with_providers(messages, *, validate=require_answer_text, timeout=None, max_tokens=None):
+def generate_with_providers(messages, *, validate=require_answer_text, timeout=None, max_tokens=None,
+                            groq_response_format=None):
     """Use the shared provider order and allow callers to validate each response before accepting it."""
     invalid_response = False
     for mode, provider, generate in (
-        ("primary", "Groq", _groq_completion),
+        ("primary", "Groq", partial(_groq_completion, response_format=groq_response_format)),
         ("backup", "OpenRouter (Backup)", _openrouter_completion),
     ):
         try:
