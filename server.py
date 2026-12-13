@@ -194,7 +194,7 @@ load_data()
 
 class SimulationInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
-    vle_clicks_total: float = Field(300.0, ge=0)
+    vle_clicks_total: float = Field(300.0, ge=0, multiple_of=1)
     vle_active_days: float = Field(10.0, ge=0, le=28, multiple_of=1)
     vle_days_since_last_activity: float | None = Field(3.0, ge=0, multiple_of=1)
     assessment_submission_rate: float | None = Field(1.0, ge=0, le=1)

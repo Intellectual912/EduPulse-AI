@@ -522,13 +522,18 @@ async function runSimulation() {
 
 function renderSimulationResults(data) {
   document.getElementById('sim-risk-percent').textContent = data.risk_probability.toFixed(1) + ' / 100';
-  document.getElementById('sim-tier-badge').textContent = data.risk_tier + ' rule band';
+  const bands = {emerald: 'Low score band', blue: 'Moderate score band', amber: 'Elevated score band', red: 'Highest score band'};
+  document.getElementById('sim-tier-badge').textContent = bands[data.badge_color] || 'Illustrative rule band';
+  const excluded = data.contributions.filter(row => row.value == null).length;
+  const coverage = document.getElementById('sim-input-coverage');
+  coverage.hidden = excluded === 0;
+  coverage.textContent = excluded ? `Partial scenario · ${excluded} of ${data.contributions.length} inputs unavailable. Compare scores only with similar input coverage.` : '';
   document.getElementById('sim-advice-content').textContent = data.advisory_recommendation;
   document.getElementById('sim-coach-prompt').textContent = data.outreach_draft;
   const signed = value => (value > 0 ? '+' : '') + Number(value.toFixed(5)).toString();
   document.getElementById('sim-scale-description').textContent =
     'Base log-odds ' + signed(data.baseline_log_odds) + ' · Scenario log-odds ' + signed(data.total_log_odds) +
-    '. Unavailable inputs contribute no rule adjustment.';
+    '. Each rule shifts this intermediate score up or down. Unavailable inputs contribute no adjustment.';
   document.getElementById('sim-factors-list').innerHTML = data.contributions.map(row =>
     '<tr><th scope="row">' + safeText(row.label) + '</th><td>' +
     (row.value == null ? 'Unavailable' : displayNumber(row.value * row.display_scale, 2) + ' ' + safeText(row.unit)) +
@@ -626,7 +631,9 @@ function renderCutoffDiagnostics(data) {
   ]))).join('');
   researchElement('cutoff-log-range').textContent = selected
     ? 'The fixed VLE log spans course-relative days ' + selected.vle_first_logged_day + ' to ' + selected.vle_last_logged_day + '.' : '';
-  researchElement('cutoff-v1-method').textContent = data.table_methodology || 'Historical V1 data are unavailable.';
+  researchElement('cutoff-v1-method').textContent = data.table?.length
+    ? 'Historical grade coverage used the original enrolment population. Its click denominator combined overlapping windows. Use the five-window comparison above for current interpretation.'
+    : 'Historical V1 data are unavailable.';
   researchElement('cutoff-v1-rows').innerHTML = (data.table || []).map(row =>
     researchRow(row.cutoff_day, [researchPercent(row.pct_enrolments_with_ge1_graded, 1)])).join('');
 }
@@ -650,8 +657,21 @@ function renderFeatureDictionary(data) {
   if (!data.feature_columns?.length) return false;
   const familyByFeature = new Map();
   const filter = researchElement('filter-feature-family');
+  const shortcuts = researchElement('feature-family-shortcuts');
+  shortcuts.replaceChildren();
+  const familyButtons = [];
   filter.innerHTML = '<option value="">All families</option>' + Object.entries(data.feature_groups || {}).map(([family, columns]) => {
     for (const column of columns) familyByFeature.set(column, family);
+    const button = document.createElement('button');
+    button.className = 'btn btn-outline';
+    button.type = 'button';
+    button.textContent = (featureFamilyLabels[family] || family) + ' · ' + columns.length;
+    button.addEventListener('click', () => {
+      filter.value = filter.value === family ? '' : family;
+      update();
+    });
+    familyButtons.push([family, button]);
+    shortcuts.append(button);
     return '<option value="' + safeText(family) + '">' + safeText(featureFamilyLabels[family] || family) +
       ' (' + columns.length + ')</option>';
   }).join('');
@@ -672,6 +692,7 @@ function renderFeatureDictionary(data) {
   const search = researchElement('search-features-input');
   function update(event) {
     const query = (event?.type === 'input' ? event.target.value : search.value || '').trim().toLowerCase();
+    for (const [family, button] of familyButtons) button.setAttribute('aria-pressed', String(filter.value === family));
     renderFeaturesList(features.filter(feature =>
       (!filter.value || filter.value === feature.family) &&
       [feature.name, feature.label, feature.description].some(value => value.toLowerCase().includes(query))
@@ -796,7 +817,7 @@ function renderModelEvaluation(data) {
   const prior = data.study_design?.majority_reference;
   const baseline = prior ? 'The training-majority reference predicts Pass or Distinction for every enrolment. It is correct for ' +
     researchCount(prior.correct) + ' of ' + researchCount(data.test_enrolments) + ' (' + researchPercent(prior.accuracy * 100) +
-    ' accuracy, ' + researchPercent(prior.balanced_accuracy * 100) + ' balanced accuracy). ' : '';
+    ' accuracy, ' + researchPercent(prior.balanced_accuracy * 100) + ' balanced accuracy, zero recall for Fail or Withdrawn). ' : '';
   const xgb = items.find(item => item.model === 'Serving XGBoost');
   const lstm = items.find(item => item.model === 'Weekly LSTM' && item.threshold_basis === 'Reference');
   const tradeoff = xgb && lstm ? 'At the reference thresholds, serving XGBoost has higher ROC-AUC (' + xgb.roc_auc.toFixed(4) +
@@ -1084,7 +1105,7 @@ function renderStudentDetail({ student: s, risk_profile: p }) {
       ['Due without qualifying submission', numeric('n_assessments_unsubmitted')],
       ['Mean recorded score', assessmentScoreLabel(s)],
       ['Late non-banked submissions', numeric('n_late_submissions')]
-    ]) + '<p class="drawer-model-note">OULAD provides submission dates and recorded scores. Grade-release dates are unavailable.</p>') +
+    ]) + '<p class="drawer-model-note">OULAD provides submission dates and recorded scores. The analysis assumes eligible grades were available by the cutoff because release dates are unavailable.</p>') +
     section('Recorded VLE activity through day 28', grid([
       ['Total recorded clicks', numeric('vle_clicks_total')],
       ['Pre-course clicks', numeric('vle_clicks_precourse')],
@@ -1232,9 +1253,15 @@ function dismissTextbookStudyDraft(restore = false) {
   }
   textbookStudyDraft = null;
   document.getElementById('rag-study-draft').hidden = true;
+  if (restore) {
+    document.getElementById('rag-orientation').hidden = false;
+    document.getElementById('rag-return-learning').hidden = true;
+    document.getElementById('rag-subject').dispatchEvent(new Event('change'));
+    document.getElementById('rag-question').dispatchEvent(new Event('input'));
+  }
 }
 
-function openTextbookStudyPrompt(prompt) {
+function openTextbookStudyPrompt(prompt, activity) {
   const questionInput = document.getElementById('rag-question');
   const subjectSelect = document.getElementById('rag-subject');
   const previous = textbookStudyDraft ?? { question: questionInput.value, subject: subjectSelect.value };
@@ -1246,6 +1273,13 @@ function openTextbookStudyPrompt(prompt) {
   questionInput.dispatchEvent(new Event('input'));
   textbookStudyDraft = previous;
   document.getElementById('rag-study-draft').hidden = false;
+  const purpose = {study: 'Targeted study', review: 'Review', reinforcement: 'Self-check practice'};
+  document.getElementById('rag-study-purpose').textContent = activity?.concept_name
+    ? `${purpose[activity.kind] || 'Study'} · ${activity.concept_name} · Module ${activity.module}. Review or edit the prepared question before asking.`
+    : 'Study question prepared. Review or edit it before asking.';
+  document.getElementById('rag-example').hidden = true;
+  document.getElementById('rag-related-example').hidden = true;
+  document.getElementById('rag-orientation').hidden = true;
   document.getElementById('rag-return-learning').hidden = false;
   questionInput.focus();
   questionInput.setSelectionRange(0, 0);
@@ -1270,6 +1304,7 @@ function initTextbookAI() {
   const status = el('status');
   const answer = el('answer');
   const example = el('example');
+  const relatedExample = el('related-example');
   const recheck = el('recheck');
   let currentAnswer = '';
   let request = null;
@@ -1305,9 +1340,11 @@ function initTextbookAI() {
     const entry = textbookCapabilities?.subjects?.find(item => item.subject === subject.value);
     const inventory = el('source-inventory');
     inventory.replaceChildren();
-    example.hidden = !entry;
+    example.hidden = !entry || !!textbookStudyDraft;
+    relatedExample.hidden = !entry?.related_example || !!textbookStudyDraft;
     if (!entry) return;
     example.textContent = entry.example;
+    relatedExample.textContent = entry.related_example || '';
     const scope = document.createElement('p');
     scope.textContent = entry.scope;
     const list = document.createElement('ul');
@@ -1349,12 +1386,14 @@ function initTextbookAI() {
     updateCounter();
     updateSubject();
     controls();
+    if (status.dataset.state === 'empty' && !request && generationBlock()) {
+      updateStatus('empty', 'Generation is unavailable for this workspace. You can still inspect source coverage and prepare a draft.');
+    }
   }
 
   question.addEventListener('input', () => {
     el('question-error').hidden = true;
     question.removeAttribute('aria-invalid');
-    dismissTextbookStudyDraft();
     updateCounter();
   });
   subject.addEventListener('change', () => {
@@ -1362,17 +1401,20 @@ function initTextbookAI() {
     dismissTextbookStudyDraft();
     updateSubject();
   });
-  example.addEventListener('click', () => {
-    cancelWaiting();
-    question.value = example.textContent;
-    question.dispatchEvent(new Event('input'));
-    question.focus();
-  });
+  for (const suggestion of [example, relatedExample]) {
+    suggestion.addEventListener('click', () => {
+      cancelWaiting();
+      question.value = suggestion.textContent;
+      question.dispatchEvent(new Event('input'));
+      question.focus();
+    });
+  }
   el('cancel-request').addEventListener('click', () => { cancelWaiting(); question.focus(); });
   el('recheck').addEventListener('click', checkAvailability);
   el('return-learning').addEventListener('click', openLearningSupport);
   el('cancel-study-draft').addEventListener('click', () => {
     dismissTextbookStudyDraft(true);
+    el('orientation').hidden = false;
     updateSubject();
     updateCounter();
     question.focus();
@@ -1792,7 +1834,7 @@ function initCNPractice(getSessionId) {
   };
 }
 
-function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
+function initStudyPlanner(getSessionId, openAssessment, openPractice) {
   const form = document.getElementById('cn-plan-form');
   const date = document.getElementById('cn-plan-date');
   const duration = document.getElementById('cn-plan-minutes');
@@ -1804,7 +1846,7 @@ function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
   const deferred = document.getElementById('cn-plan-deferred');
   const deferredSummary = document.getElementById('cn-plan-deferred-summary');
   const deferredList = document.getElementById('cn-plan-deferred-list');
-  const labels = { study: 'Targeted study', assessment: 'Assessment', reinforcement: 'Self-check practice' };
+  const labels = { study: 'Targeted study', assessment: 'Diagnostic evidence', reinforcement: 'Self-check practice', review: 'Unassessed review' };
   const today = new Date();
   date.value = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
     .map(value => String(value).padStart(2, '0')).join('-');
@@ -1849,7 +1891,7 @@ function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
       title.textContent = activity.concept_name;
       const meta = document.createElement('p');
       meta.className = 'cn-plan-activity-meta';
-      meta.textContent = `${labels[activity.kind]} · Module ${activity.module} · ${activity.minutes} min`;
+      meta.textContent = `${labels[activity.kind]} · Module ${activity.module} · est. ${activity.minutes} min`;
       const reason = document.createElement('p');
       reason.textContent = activity.reason;
       item.append(title, meta, reason);
@@ -1859,22 +1901,22 @@ function initStudyPlanner(getSessionId, focusAssessment, openPractice) {
       if (activity.prompt) {
         button.textContent = activity.kind === 'reinforcement' ? 'Practice with Textbook AI' : 'Study with Textbook AI';
         button.setAttribute('aria-label', `${button.textContent}: ${activity.concept_name}`);
-        button.addEventListener('click', () => openTextbookStudyPrompt(activity.prompt));
+        button.addEventListener('click', () => openTextbookStudyPrompt(activity.prompt, activity));
         if (activity.in_session_scope) item.append(practiceLaunchButton(activity, openPractice),
           practiceLaunchButton(activity, openPractice, true));
       } else {
         const action = document.createElement('p');
         action.textContent = activity.action;
         item.appendChild(action);
-        button.textContent = activity.in_session_scope ? 'Return to diagnostic' : 'Go to module selector';
-        button.addEventListener('click', () => focusAssessment(activity.in_session_scope));
+        button.textContent = 'Open unused question';
+        button.addEventListener('click', () => openAssessment(activity));
       }
       item.appendChild(button);
       activities.appendChild(item);
     }
     for (const step of plan.deferred) {
       const item = document.createElement('li');
-      const reasonLabel = { prerequisites: 'Prerequisites', insufficient_items: 'Question coverage', time_budget: 'Time budget' };
+      const reasonLabel = { prerequisites: 'Prerequisites', different_session: 'Outside this session', time_budget: 'Time budget' };
       const category = reasonLabel[step.reason_code];
       item.textContent = `${step.concept_name} · Module ${step.module}. ${category ? category + ' · ' : ''}${step.reason}`;
       deferredList.appendChild(item);
@@ -1971,6 +2013,7 @@ function initKnowledgeTracing() {
   const viewProgress = document.getElementById('cn-view-progress');
   const coaching = document.getElementById('cn-coaching');
   const coachingList = document.getElementById('cn-coaching-list');
+  const orderedButton = document.getElementById('cn-ordered-question');
 
   if (!startButton || !moduleSelect || !moduleCount || !submitButton) {
     console.error('Knowledge Tracing elements not found.');
@@ -1985,6 +2028,10 @@ function initKnowledgeTracing() {
   let answered = false;
   let activeView = 'diagnostic';
   let retryToken;
+  let orderedIndex = null;
+  let answerUnconfirmed = false;
+  const acceptedQuestions = new Set();
+  const questionDrafts = new Map();
   let sessionController;
   let masteryController;
   const availableModules = new Map();
@@ -1992,10 +2039,7 @@ function initKnowledgeTracing() {
   const practice = initCNPractice(currentSession);
   const planner = initStudyPlanner(
     currentSession,
-    inScope => {
-      if (inScope) showDiagnostic();
-      else moduleSelect.focus();
-    },
+    openAssessment,
     practice.open,
   );
 
@@ -2062,15 +2106,11 @@ function initKnowledgeTracing() {
   function renderQuestion() {
     const item = questions[currentIndex];
 
-    selectedOption = null;
+    selectedOption = questionDrafts.get(item.question_id) ?? null;
     answered = false;
     retryToken = window.crypto?.randomUUID?.();
 
-    progress.textContent =
-      `Question ${currentIndex + 1} of ${questions.length}`;
-    document.getElementById('cn-question-meta').textContent =
-      `${currentIndex} answered · ${moduleName(sessionModule)} diagnostic` +
-      (item.concept_name ? ' · ' + item.concept_name : '');
+    updateQuestionMeta();
 
     questionText.textContent = item.question;
     optionsContainer.replaceChildren();
@@ -2084,9 +2124,11 @@ function initKnowledgeTracing() {
       radio.type = 'radio';
       radio.name = 'cn-answer';
       radio.value = key;
+      radio.checked = key === selectedOption;
 
       radio.addEventListener('change', () => {
         selectedOption = key;
+        questionDrafts.set(item.question_id, key);
         submitButton.disabled = false;
       });
 
@@ -2097,14 +2139,67 @@ function initKnowledgeTracing() {
       optionsContainer.appendChild(label);
     });
 
-    submitButton.disabled = true;
+    submitButton.disabled = !selectedOption;
     submitButton.textContent = 'Submit Answer';
   }
+
+  function updateQuestionMeta() {
+    const item = questions[currentIndex];
+    const targeted = orderedIndex !== null;
+    const meter = document.getElementById('cn-completion-meter');
+    meter.max = questions.length;
+    meter.value = acceptedQuestions.size;
+    progress.textContent = targeted && item?.concept_name
+      ? `Targeted assessment · ${item.concept_name}`
+      : `Question ${currentIndex + 1} of ${questions.length}`;
+    orderedButton.hidden = !targeted || answerUnconfirmed;
+    document.getElementById('cn-question-meta').textContent =
+      `${acceptedQuestions.size} of ${questions.length} answered · ${targeted ? 'Targeted evidence' : moduleName(sessionModule) + ' diagnostic'}` +
+      (!targeted && item?.concept_name ? ' · ' + item.concept_name : '');
+  }
+
+  const unused = item => !acceptedQuestions.has(item.question_id);
+
+  function nextOrderedQuestion() {
+    if (answerUnconfirmed) return;
+    const index = orderedIndex ?? currentIndex;
+    orderedIndex = null;
+    const forward = questions.findIndex((item, position) => position >= index && unused(item));
+    currentIndex = forward >= 0 ? forward : questions.findIndex(unused);
+    if (currentIndex < 0) {
+      currentIndex = questions.length;
+      status.textContent = 'Diagnostic complete. Review your evidence and choose a study or practice activity.';
+      return loadMasteryReport();
+    }
+    renderQuestion();
+    showDiagnostic();
+  }
+
+  function openAssessment(activity) {
+    if (!sessionId) return;
+    if (answerUnconfirmed) {
+      showDiagnostic();
+      feedback.textContent = 'Resolve the current answer before opening another question. Retry to recover its feedback.';
+      return;
+    }
+    const target = questions.findIndex(item => item.concept_id === activity.concept_id && unused(item));
+    if (target < 0) {
+      progressStatus.textContent = 'No unused questions remain for this concept here. Refresh progress or select a study activity.';
+      return;
+    }
+    if (orderedIndex === null) orderedIndex = currentIndex;
+    currentIndex = target;
+    renderQuestion();
+    showDiagnostic();
+  }
+
+  orderedButton.addEventListener('click', nextOrderedQuestion);
 
   function clearMasteryReport() {
     masteryController?.abort();
     progressStatus.textContent = '';
     progressSummary.textContent = '';
+    document.getElementById('cn-completion-note').hidden = true;
     retryReport.hidden = true;
     coaching.hidden = true;
     coachingList.replaceChildren();
@@ -2136,7 +2231,7 @@ function initKnowledgeTracing() {
   }
 
   function renderCoachingRecommendations(steps) {
-    const labels = { study: 'Study', assessment: 'Assessment', reinforcement: 'Practice' };
+    const labels = { study: 'Study', assessment: 'Diagnostic evidence', reinforcement: 'Practice', review: 'Unassessed review' };
     coachingList.replaceChildren();
     for (const step of steps) {
       const item = document.createElement('li');
@@ -2150,13 +2245,21 @@ function initKnowledgeTracing() {
         const action = document.createElement('p');
         action.textContent = step.action;
         item.appendChild(action);
+        if (step.in_session_scope && step.remaining_questions) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-outline';
+          button.textContent = 'Open unused question';
+          button.addEventListener('click', () => openAssessment(step));
+          item.appendChild(button);
+        }
       } else if (step.prompt) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn btn-outline';
         button.textContent = 'Study with Textbook AI';
         button.setAttribute('aria-label', `Study ${step.concept_name} with Textbook AI`);
-        button.addEventListener('click', () => openTextbookStudyPrompt(step.prompt));
+        button.addEventListener('click', () => openTextbookStudyPrompt(step.prompt, step));
         item.appendChild(button);
         item.appendChild(practiceLaunchButton(step, practice.open));
         item.appendChild(practiceLaunchButton(step, practice.open, true));
@@ -2198,6 +2301,7 @@ function initKnowledgeTracing() {
       const rows = data.mastery_report || [];
       const attempted = rows.filter(item => item.questions_attempted > 0).length;
       progressSummary.textContent = `${data.evidence_revision ?? 0} of ${questions.length} questions answered · ${attempted} of ${rows.length} concepts assessed · ${moduleName(sessionModule)} diagnostic`;
+      document.getElementById('cn-completion-note').hidden = data.evidence_revision !== questions.length;
       const criteria = data.criteria;
       const parameters = data.bkt_parameters;
       document.getElementById('cn-bkt-method').textContent = criteria && parameters
@@ -2215,12 +2319,13 @@ function initKnowledgeTracing() {
         value.textContent = item.questions_attempted === 0
           ? 'Not assessed'
           : criteria && item.questions_attempted < criteria.minimum_attempts
-            ? 'Insufficient evidence for readiness'
+            ? `${item.mastery_percentage}% provisional estimate · Insufficient evidence for readiness`
             : `${item.mastery_percentage}% estimated mastery` + (criteria
               ? (item.mastery >= criteria.mastery_threshold ? ' · Meets configured criterion' : ' · Below configured criterion') : '');
 
         const attempts = document.createElement('small');
-        attempts.textContent = `Questions attempted: ${item.questions_attempted}`;
+        attempts.textContent = `${item.questions_attempted} attempted` +
+          (Number.isInteger(item.remaining_questions) ? ` · ${item.remaining_questions} unused` : '');
 
         row.append(name, value, attempts);
         masteryReport.appendChild(row);
@@ -2320,6 +2425,10 @@ function initKnowledgeTracing() {
       sessionModule = requestedModule;
       questions = data.questions;
       currentIndex = 0;
+      orderedIndex = null;
+      answerUnconfirmed = false;
+      acceptedQuestions.clear();
+      questionDrafts.clear();
       document.getElementById('cn-mastery-disclosure').open = requestedModule !== null;
       practice.reset();
       planner.reset();
@@ -2347,24 +2456,14 @@ function initKnowledgeTracing() {
     if (!sessionId || !questions.length || submitButton.disabled) return;
 
     if (answered) {
-      currentIndex++;
-
-      if (currentIndex >= questions.length) {
-        questionContainer.hidden = true;
-        submitButton.disabled = true;
-        status.textContent = 'All diagnostic questions completed.';
-        await loadMasteryReport();
-        return;
-      }
-
-      renderQuestion();
-      progress.focus();
-      return;
+      return nextOrderedQuestion();
     }
 
     if (!selectedOption) return;
 
     submitButton.disabled = true;
+    answerUnconfirmed = true;
+    updateQuestionMeta();
     const optionInputs = optionsContainer.querySelectorAll('input');
     optionInputs.forEach(radio => { radio.disabled = true; });
     const { signal } = sessionController;
@@ -2390,10 +2489,19 @@ function initKnowledgeTracing() {
 
       if (!response.ok) {
         if (response.status === 404) { expireDiagnostic(); return; }
+        if (response.status === 422) {
+          answerUnconfirmed = false;
+          optionInputs.forEach(radio => { radio.disabled = false; });
+          updateQuestionMeta();
+        }
         throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not submit answer.');
       }
 
       answered = true;
+      answerUnconfirmed = false;
+      const acceptedId = questions[currentIndex].question_id;
+      acceptedQuestions.add(acceptedId);
+      questionDrafts.delete(acceptedId);
       const reportWasOpen = !masteryContainer.hidden;
       clearMasteryReport();
       planner.observe(data.evidence_revision);
@@ -2402,13 +2510,11 @@ function initKnowledgeTracing() {
         `${data.correct ? 'Correct!' : 'Incorrect.'} ` +
         `Correct answer: ${data.correct_option}. ` +
         `${data.explanation}`;
-      document.getElementById('cn-question-meta').textContent =
-        `${currentIndex + 1} answered · ${moduleName(sessionModule)} diagnostic`;
+      updateQuestionMeta();
 
       submitButton.textContent =
-        currentIndex === questions.length - 1
-          ? 'View Mastery Report'
-          : 'Next Question';
+        acceptedQuestions.size === questions.length ? 'Continue to learning progress' :
+          orderedIndex !== null ? 'Resume diagnostic in order' : 'Next question';
 
       submitButton.disabled = false;
       if (reportWasOpen) await loadMasteryReport(false);

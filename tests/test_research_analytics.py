@@ -42,6 +42,7 @@ def test_simulator_distinguishes_zero_score_and_missing_evidence():
     {"num_of_prev_attempts": -1}, {"late_submission_rate": -0.1},
     {"vle_clicks_total": 0}, {"assessment_submission_rate": 0, "mean_score": 0},
     {"vle_clicks_total": 0, "vle_active_days": 0},
+    {"vle_clicks_total": 300.5},
 ])
 def test_simulator_rejects_out_of_range_and_inconsistent_inputs(inputs):
     assert TestClient(server.app).post("/api/simulate", json=inputs).status_code == 422

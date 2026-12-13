@@ -83,6 +83,7 @@
             <div class="kpi-card"><div class="kpi-title">Unique learners</div><strong class="kpi-number" id="val-unique-learners"></strong><div class="kpi-subtext">Distinct anonymized learner IDs</div></div>
             <div class="kpi-card"><div class="kpi-title">Historical Fail / Withdrawn</div><strong class="kpi-number" id="val-at-risk-rate"></strong><div class="kpi-subtext" id="val-at-risk-count"></div></div>
           </div>
+          <p class="research-note">Data come from the Open University Learning Analytics Dataset. Recorded grades are treated as available by day 28 for work due and submitted by the cutoff. Release dates are unavailable.</p>
           <div class="charts-grid research-chart-grid">
             <section class="glass-card chart-card"><h2 class="card-title">Final recorded outcomes</h2>
           <div class="table-responsive" tabindex="0" role="region" aria-label="Historical outcomes">
@@ -124,7 +125,7 @@
         <div class="panel-header">
           <div>
             <h2 class="section-heading">Student Risk Cohort Explorer</h2>
-            <p class="section-desc">Explore historical OULAD outcomes across 27,522 enrolments. Open an enrolment to view its separate day-28 predictions.</p>
+            <p class="section-desc">Explore historical OULAD outcomes across 27,522 enrolments. Open an enrolment to view its separate day-28 predictions. Scroll the table horizontally for additional evidence columns.</p>
           </div>
         </div>
 
@@ -282,6 +283,7 @@
               <section class="glass-card section-card">
                 <div class="card-header"><h3 class="card-title">Illustrative score</h3><span class="badge" id="sim-tier-badge"></span></div>
                 <strong class="research-score" id="sim-risk-percent"></strong>
+                <p id="sim-input-coverage" class="research-note" role="status" hidden></p>
                 <p id="sim-advice-content"></p>
                 <details open>
                   <summary>Rule contributions</summary>
@@ -323,11 +325,12 @@
             <p class="card-subtitle">Grade coverage uses a different eligible cohort at each cutoff. VLE coverage uses the same full-log click denominator across all five windows, including pre-course records.</p>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Corrected cutoff comparison">
               <table class="data-table research-table">
-                <thead><tr><th scope="col">Window</th><th scope="col">Eligible enrolments</th><th scope="col">Eligible with recorded grade</th><th scope="col">Share of full-log VLE clicks</th><th scope="col">Scheduled days left, median (range)</th></tr></thead>
+                <thead><tr><th scope="col">Window</th><th scope="col">Eligible enrolments</th><th scope="col">Eligible with recorded grade</th><th scope="col">Cumulative share of full-log VLE clicks</th><th scope="col">Scheduled days left, median (range)</th></tr></thead>
                 <tbody id="cutoff-table-body"></tbody>
               </table>
             </div>
             <p id="cutoff-change" class="research-note"></p>
+            <p class="research-note">Grade coverage assumes recorded grades from work due and submitted by the cutoff were already available. Grade-release timing was unobserved.</p>
           </section>
           <details class="glass-card section-card">
             <summary>Denominators, exclusions and timing</summary>
@@ -335,7 +338,7 @@
             <p>Scheduled duration summaries weight each module-presentation equally. VLE coverage is a retrospective description of all recorded activity, outside the model inputs.</p>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Cutoff denominators and exclusions">
               <table class="data-table research-table">
-                <thead><tr><th scope="col">Day</th><th scope="col">Original</th><th scope="col">Withdrawal</th><th scope="col">Late registration</th><th scope="col">Overlap</th><th scope="col">Excluded</th><th scope="col">Recorded grades / eligible</th><th scope="col">Mean grades per eligible</th><th scope="col">Module-presentations with due work</th></tr></thead>
+                <thead><tr><th scope="col">Day</th><th scope="col">Original</th><th scope="col">Withdrawal</th><th scope="col">Late registration</th><th scope="col">Overlap</th><th scope="col">Excluded</th><th scope="col">Total recorded grades / eligible enrolments</th><th scope="col">Mean grades per eligible</th><th scope="col">Module-presentations with due work</th></tr></thead>
                 <tbody id="cutoff-detail-rows"></tbody>
               </table>
             </div>
@@ -371,11 +374,13 @@
               <div id="feature-architecture"></div>
               <p>Tabular predictors include pre-course VLE through day 28. Their four weekly totals cover days 0–27. The Weekly LSTM uses the same four complete weeks. It excludes pre-course activity and banked submissions. Eligible banked grades can contribute to the tabular scores.</p>
               <p>A missing grade or a rate without a denominator can be structurally undefined. A recorded zero carries a different meaning. Actual grade-release timestamps are absent, so the pipeline assumes eligible recorded grades were available at the cutoff.</p>
+              <p>Rolling seven-day VLE totals are anchored to the cutoff. Complete course weeks are fixed course-relative bins starting at day 0. A missing-score mask value of 1 marks an unavailable weekly score, and 0 marks a recorded score.</p>
               <p>Demographic and area-level deprivation fields are historical descriptors. Subgroup validity and fairness remain unestablished.</p>
             </details>
           </section>
           <section class="glass-card section-card" aria-labelledby="predictor-heading">
             <h3 class="card-title" id="predictor-heading">Raw predictors in manifest order</h3>
+            <div class="research-family-shortcuts" id="feature-family-shortcuts" role="group" aria-label="Filter predictors by family"></div>
             <div class="research-filters">
               <label for="search-features-input">Search by name, family or definition
                 <input type="search" id="search-features-input" placeholder="For example, submission delay">
@@ -426,6 +431,7 @@
               <summary>How to read the metrics and thresholds</summary>
               <p>Precision is the share of flagged enrolments with the positive outcome. Recall is the share of positive outcomes flagged. F1 is their harmonic mean. Balanced accuracy weights both classes equally. ROC-AUC and average precision describe score ranking.</p>
               <p>Reference and validation-selected thresholds are evaluation settings. The serving XGBoost uses its existing score tiers. The serving Weekly LSTM continues to classify at 0.50.</p>
+              <p>The offline comparison XGBoost and Weekly LSTM use matched training, validation, and test partitions. The serving XGBoost has additional training data from 2014B. Use the two offline artifacts for matched-partition comparisons.</p>
             </details>
           </div>
         </section>
@@ -452,7 +458,7 @@
         </section>
         <details class="glass-card section-card">
           <summary>Textbook retrieval research</summary>
-          <p>Complete judged evidence groups appeared in the top five for 12 of 13 answerable queries in the original benchmark and 4 of 7 in the extension. These offline retrieval results measure evidence coverage. Generated-answer accuracy and live-provider quality require separate evaluation.</p>
+          <p>Complete judged evidence groups appeared in the top five for 12 of 13 answerable queries in the original benchmark and 4 of 7 in the extension. These small, development-exposed evaluations measure evidence coverage. Generated-answer accuracy and live-provider quality require separate evaluation.</p>
         </details>
       </section>
 
@@ -481,7 +487,7 @@
               <p id="rag-question-error" class="rag-form-error" role="alert" hidden>Enter a question to continue.</p>
               <p id="rag-question-count" class="rag-caption">Up to 2,000 characters · Ctrl or ⌘ + Enter to submit</p>
               <div id="rag-study-draft" class="rag-study-draft" hidden>
-                <p>Study question prepared. Review or edit it before asking.</p>
+                <p id="rag-study-purpose">Study question prepared. Review or edit it before asking.</p>
                 <button type="button" class="rag-copy" id="rag-cancel-study-draft">Cancel study question</button>
               </div>
               <p id="rag-capability" class="rag-capability" role="status">Checking textbook availability…</p>
@@ -511,6 +517,7 @@
                   <h4>Start with a topic or a comparison</h4>
                   <p>Ask for a definition, a worked example or a comparison within the selected sources. Review the retrieved pages alongside the explanation.</p>
                   <button type="button" class="btn btn-outline" id="rag-example" hidden></button>
+                  <button type="button" class="btn btn-outline" id="rag-related-example" hidden></button>
                 </div>
               </section>
 
@@ -567,12 +574,14 @@
         <section class="glass-card section-card" id="cn-question-container" aria-labelledby="cn-question-progress" hidden>
             <h3 id="cn-question-progress" tabindex="-1">Diagnostic Question</h3>
             <p id="cn-question-meta" class="card-subtitle"></p>
+            <progress id="cn-completion-meter" class="research-bar" aria-hidden="true"></progress>
             <div id="cn-question-text"></div>
             <div id="cn-answer-options"></div>
             <button class="primary-btn" id="cn-submit-answer-btn" type="button" disabled>
               Submit Answer
             </button>
             <button class="btn btn-outline" id="cn-view-progress" type="button">View progress</button>
+            <button class="btn btn-outline" id="cn-ordered-question" type="button" hidden>Return to diagnostic order</button>
             <div id="cn-answer-feedback" class="rag-status" aria-live="polite"></div>
         </section>
 
@@ -587,6 +596,7 @@
           <p id="cn-progress-status" role="status"></p>
           <button class="btn btn-outline" id="cn-retry-progress" type="button" hidden>Retry learning progress</button>
           <p id="cn-progress-summary" class="cn-progress-summary"></p>
+          <p id="cn-completion-note" class="card-subtitle" hidden>Continue with study, review or practice. These activities leave your completed diagnostic evidence unchanged. Measuring improvement requires new, academically verified assessment items.</p>
           <details class="cn-evidence-section" id="cn-mastery-disclosure" open>
             <summary>Concept mastery</summary>
             <div id="cn-mastery-report"></div>
@@ -666,10 +676,10 @@
             </div>
             <button class="primary-btn" id="cn-practice-generate" type="button">Generate question</button>
           </section>
-          <section class="cn-coaching" id="cn-coaching" aria-labelledby="cn-coaching-title" hidden>
-            <h4 class="card-title" id="cn-coaching-title">Suggested next steps</h4>
+          <details class="cn-coaching" id="cn-coaching" aria-labelledby="cn-coaching-title" hidden>
+            <summary id="cn-coaching-title">Coaching suggestions</summary>
             <ol id="cn-coaching-list"></ol>
-          </section>
+          </details>
         </div>
 
         <p class="section-note">

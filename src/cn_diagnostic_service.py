@@ -18,7 +18,7 @@ QUESTION_BANK_PATH = DATA_DIR / "cn_diagnostic_questions.json"
 MINIMUM_ATTEMPTS = 2
 MASTERY_THRESHOLD = 0.70
 MAX_COACHING_STEPS = 5
-STUDY_ACTIVITY_MINUTES = {"study": 15, "assessment": 10, "reinforcement": 10}
+STUDY_ACTIVITY_MINUTES = {"study": 15, "assessment": 10, "reinforcement": 10, "review": 10}
 
 
 class PracticeConceptNotFound(LookupError):
@@ -190,6 +190,7 @@ class CNDiagnosticService:
                 "mastery": mastery[concept_id],
                 "mastery_percentage": round(mastery[concept_id] * 100, 2),
                 "questions_attempted": attempts[concept_id],
+                "remaining_questions": self._available_questions[concept_id] - attempts[concept_id],
             }
             for concept_id, concept in self.concepts.items()
         }
@@ -229,16 +230,19 @@ class CNDiagnosticService:
 
     def _assessment_recommendation(self, prerequisite, in_scope):
         name = prerequisite["concept_name"]
-        if self._available_questions[prerequisite["concept_id"]] < MINIMUM_ATTEMPTS:
-            return f"The current question bank has too few items to assess {name}."
+        remaining = prerequisite["remaining_questions"]
+        limitation = (" The current question bank has too few items to establish readiness."
+                      if remaining + prerequisite["questions_attempted"] < MINIMUM_ATTEMPTS else "")
         if in_scope:
-            return f"Answer more diagnostic questions on {name} in this session."
+            if not remaining:
+                return f"No unused diagnostic questions on {name} remain in this session."
+            return f"Answer an unused diagnostic question on {name} in this session." + limitation
 
         module = prerequisite["module"]
         return (
             f"Assess {name} in a Module {module} diagnostic. "
             "Answers in another session do not update this session. "
-            "A combined readiness estimate requires an all-module session."
+            "A combined readiness estimate requires an all-module session." + limitation
         )
 
     def _prerequisite_report(self, progress, scope=None):
@@ -304,10 +308,8 @@ class CNDiagnosticService:
 
     def _coaching_recommendations(self, progress, mastery, prerequisite_report):
         ready = {row["concept_id"] for row in prerequisite_report if row["readiness"] in {"Ready", "No prerequisites"}}
-        steps = [
-            step for step in self._ranked_coaching_steps(progress, mastery, prerequisite_report)
-            if step["kind"] == "assessment" or step["concept_id"] in ready
-        ]
+        steps = [step for step in self._ranked_coaching_steps(progress, mastery, prerequisite_report)
+                 if step["kind"] == "assessment" or step["concept_id"] in ready]
         # The compact coaching report includes at most one reinforcement suggestion.
         practice = next((step for step in steps if step["kind"] == "reinforcement"), None)
         recommendations = [step for step in steps if step["kind"] != "reinforcement"]
@@ -330,7 +332,8 @@ class CNDiagnosticService:
                 dependent = row["concept_name"]
                 if prerequisite["status"] == "Needs attention" and concept_id not in prerequisite_review:
                     prerequisite_review[concept_id] = self._coaching_step(concept, "study", dependent)
-                elif prerequisite["status"] == "Insufficient evidence" and concept_id not in prerequisite_assessment:
+                elif (prerequisite["status"] == "Insufficient evidence" and concept["remaining_questions"]
+                      and concept_id not in prerequisite_assessment):
                     prerequisite_assessment[concept_id] = self._coaching_step(concept, "assessment", dependent)
 
         for concept in mastery:
@@ -339,7 +342,10 @@ class CNDiagnosticService:
             if status == "Needs attention":
                 concept_review[concept_id] = self._coaching_step(concept, "study")
             elif status == "Insufficient evidence":
-                concept_assessment[concept_id] = self._coaching_step(concept, "assessment")
+                if concept["remaining_questions"]:
+                    concept_assessment[concept_id] = self._coaching_step(concept, "assessment")
+                else:
+                    concept_review[concept_id] = self._coaching_step(concept, "review")
             elif readiness[concept_id] in {"No prerequisites", "Ready"}:
                 reinforcement[concept_id] = self._coaching_step(concept, "reinforcement")
 
@@ -349,7 +355,11 @@ class CNDiagnosticService:
                       concept_assessment, reinforcement):
             for concept_id, step in group.items():
                 ranked.setdefault(concept_id, step)
-        return list(ranked.values())
+        # One-item concepts can yield provisional evidence. Reserve these lower-value
+        # activities until work capable of establishing readiness has been considered.
+        return sorted(ranked.values(), key=lambda step: (
+            step["kind"] == "assessment" and self._available_questions[step["concept_id"]] < MINIMUM_ATTEMPTS
+        ))
 
     def get_study_plan(self, study_date, available_minutes):
         """Allocate ranked activities against one read-only evidence snapshot."""
@@ -376,16 +386,16 @@ class CNDiagnosticService:
             kind = step["kind"]
             in_scope = concept_id in self._concept_scope
             blocked_by = blockers[concept_id]
-            if blocked_by:
+            if kind == "assessment" and not in_scope:
+                reason_code = "different_session"
+                reason = step["action"]
+            elif kind != "assessment" and blocked_by:
                 reason_code = "prerequisites"
                 needs = ", ".join(
                     f"{item['concept_name']} (Module {item['module']}: {item['status'].lower()})"
                     for item in blocked_by
                 )
                 reason = f"Wait for prerequisite evidence to meet the readiness criteria: {needs}."
-            elif kind == "assessment" and self._available_questions[concept_id] < MINIMUM_ATTEMPTS:
-                reason_code = "insufficient_items"
-                reason = step["action"]
             else:
                 minutes = STUDY_ACTIVITY_MINUTES[kind]
                 if minutes <= remaining:
@@ -507,6 +517,7 @@ class CNDiagnosticService:
             "concept_name": name,
             "module": concept["module"],
             "kind": kind,
+            "in_session_scope": concept_id in self._concept_scope,
         }
         if kind == "assessment":
             attempt_label = "attempt" if attempts == 1 else "attempts"
@@ -515,6 +526,7 @@ class CNDiagnosticService:
                 f"At least {MINIMUM_ATTEMPTS} are needed for an assessment-based recommendation."
             )
             step["action"] = self._assessment_recommendation(concept, concept_id in self._concept_scope)
+            step["remaining_questions"] = concept["remaining_questions"]
         elif kind == "study":
             topic = f"{name} as a prerequisite for {dependent}" if dependent else name
             step["reason"] = (
@@ -525,6 +537,12 @@ class CNDiagnosticService:
                 f"Guide me through {topic} in Computer Networks. Start with a question that "
                 "asks me to make a prediction, then use one short worked example. Finish with "
                 "a new self-check question and leave its solution for me to attempt."
+            )
+        elif kind == "review":
+            step["reason"] = "No unused diagnostic items remain for this concept. The current evidence still falls short of the readiness criterion."
+            step["prompt"] = (
+                f"Review {name} in Computer Networks using one worked example and a self-check. "
+                "Ask me to explain my reasoning before revealing the self-check solution."
             )
         else:
             step["reason"] = (

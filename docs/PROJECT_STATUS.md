@@ -51,12 +51,31 @@ The owner accepted diagnostic and progress navigation, confirmed preservation of
 
 New diagnostic evidence invalidated the study plan, and the owner regenerated it after completing the diagnostic. **Study with Textbook AI** prepared a **287-character editable draft** without automatic submission. The owner did not independently inspect its exact wording. Phase 4 is accepted for checkpoint preservation. Generated-answer quality, genuine provider acceptance, faculty academic validation, and institutional approval remain open.
 
+## Phase 5 integrated software acceptance — 13 December 2026
+
+- **Starting checkpoint** `3a06191626da3114ddc0a4cf7cbc291347004903` on `dev/edupulse-stabilization`. Phase 5 has owner acceptance for checkpoint preservation.
+- **Learning workflow** Assessment uses unused questions within the current session and can collect dependent evidence before readiness is established. Targeted navigation preserves the ordinary question and any unsubmitted answer. The same evidence policy gates instruction, study and reinforcement. The plan explains unused time and outside-session work. Completion preserves the diagnostic and points to non-diagnostic study, review and practice.
+- **Textbook AI and research views** Study drafts show their learning context and suppress unrelated examples. Analytics changes clarify data availability, scenario inputs, cutoff populations, feature groups, matched evaluation partitions and research limitations. [Disposition of findings](RESEARCH_REFINEMENT_REGISTER.md#phase-5-dispositions)
+- **Verification** 253 Python tests passed in 20.32 s and 50 Node regressions passed in 0.121 s. JavaScript syntax and Git whitespace checks passed. The final loopback run made 55 checks, including the six reference predictions, 15–60 minute plans, full Module 1 exhaustion, retry receipt and source/evidence states. All 12 protected hashes matched. Chrome exercised all eight sections at 1440 × 1000, 1920 × 1080 and 390 × 844, including submitting a targeted item, restoring the ordered draft, skipping the accepted item, and reading the diagnosis after mocked guided practice. Generation-dependent checks used mocks.
+- **Acceptance boundary** The supervised server uses loopback, one worker and disabled external generation. Academic validation, permission to send sources to providers, durable progress, approved pilots and real deployment remain separate. No dependencies were added.
+
+### Phase 5 owner checkpoint acceptance
+
+- **Fresh Module 1 plan.** The owner observed three estimated 10-minute diagnostic evidence activities for Data Communication, Computer Networks and Network Types, and Protocol Layering. The 30-minute budget allocated 30 minutes, leaving zero unallocated. The result confirms the blanket restriction on dependent assessment was removed. Time allocation alone provides no evidence of educational effectiveness.
+- **Targeted submission and continuation.** The owner opened the targeted item about the purpose of protocol layering, submitted the correct answer, and returned to the original Data Communication Question 1 with the previous unsubmitted option preserved. The targeted response remained recorded. The owner verified this transition and session continuity. Other mappings and the complete reordered sequence were outside the owner walkthrough.
+- **Initial observation.** Protocol Layering showed a **60% provisional estimate**, insufficient evidence for readiness, **1 attempt**, and **2 unused questions**, consistent with the configured BKT update for a first correct response.
+- **Final observation.** The owner saw **3 of 22 questions answered** and **2 of 7 concepts assessed**. Protocol Layering showed **28.42%**, below the configured criterion, with **2 attempts and 1 unused item**. TCP/IP Protocol Suite showed **17.58% provisional**, insufficient evidence, with **1 attempt and 2 unused items**. The remaining concepts were unassessed.
+- **Prerequisite interpretation.** Applying the catalog relationships to that evidence, Data Communication has **No prerequisites**. Computer Networks and Network Types, Protocol Layering, Transmission Media, and Packet Switching Fundamentals have **Insufficient evidence**. TCP/IP and OSI have **Needs attention** because the measured Protocol Layering estimate is below the criterion. These are instructional readiness classifications. Unused in-scope items can still be assessed.
+- **Regenerated plan.** The updated 30-minute plan scheduled diagnostic evidence for Data Communication, Computer Networks and Network Types, and TCP/IP Protocol Suite. The owner verified that the plan responded to new evidence.
+- **Acceptance scope.** The owner accepts Phase 5 for checkpoint preservation. Contextual Textbook AI, combined-module diagnostics, mocked practice, retry receipts, and the broader scenarios belong to the implementation team's recorded verification. Genuine answer quality, faculty validation, and verified post-learning reassessment remain open. [Presentation and live-AI readiness](DEMO_PROFILE.md#presentation-and-live-ai-readiness)
+- **Checkpoint integrity.** Rechecked the 12 protected hashes, 50 Node regressions, JavaScript syntax, whitespace, and the three local reference prediction pairs. The existing cached encoder produced a 384-dimensional vector offline for a synthetic sentence. The supervised server was healthy and kept generation disabled. No provider was invoked.
+
 ## Research and institutional roadmap
 
 | Workstream | Next scope and dependencies |
 |---|---|
 | Phase 4 | Owner accepted Textbook AI and Knowledge Tracing for checkpoint preservation. Genuine provider tests depend on content permissions and explicit authorization. |
-| Phase 5 | **Integrated Software Acceptance and Professional Refinement.** Start in the next development session. Consolidate deferred findings across the application and verify suspected defects before implementing corrections. |
+| Phase 5 | **Integrated Software Acceptance and Professional Refinement.** Accepted by the owner for checkpoint preservation on 13 December 2026. Live-AI, academic, and deployment gates remain. |
 | Machine learning research | Prespecify cutoff comparisons and conventional baselines, student-disjoint chronology, grade-availability sensitivity, calibration, confidence intervals, ablation and subgroup analysis. Approve the protocol and data access before fitting. Use a separate untouched evaluation source for independent final claims. The examined 2014J holdout cannot fill that role. |
 | RAG research | Broaden independently reviewed retrieval benchmarks. Evaluate genuine answer quality, source support and abstention after provider-transmission permissions and live-provider approval. |
 | Knowledge Tracing research | Obtain faculty review of the item bank and concept graph. Collect approved learner evidence before estimating and validating mastery empirically. |
@@ -358,6 +377,6 @@ Use this section as the release checklist for the [recovered faculty requirement
 | Textbook figure and diagram retrieval | Deferred until after presentation | Establish reliable retrieval and attribution with approved sources. |
 | Mathematical notation rendering | Deferred from core release | Verify notation fidelity and accessible rendering when prioritized. |
 
-**Recommended next task** Conduct a supervised faculty acceptance rehearsal using the documented runbook. Record approval of the audience, displayed assets, draft CN questions and temporary assessment sessions before authorizing hosted or live-provider testing.
+**Recommended next task** Rehearse the approved loopback demonstration with generation disabled. Record the audience and asset decisions, then run the bounded private live-AI acceptance checks only after the owner authorizes the approved source/provider scope. [Presentation readiness gates](DEMO_PROFILE.md#presentation-and-live-ai-readiness)
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for source, model metrics, historical requirements, and scientific limitations.

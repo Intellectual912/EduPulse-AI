@@ -379,6 +379,36 @@ test('viewing progress preserves the current option and never records an answer'
   assert.equal(requests.filter(item => item.url.endsWith('/answer')).length, 0);
 });
 
+test('targeted assessment preserves the ordered draft and skips an already accepted item', async () => {
+  let revision = 1;
+  const activity = { kind: 'assessment', concept_id: 'target', concept_name: 'Target', module: 1,
+    remaining_questions: 1, in_session_scope: true, reason: 'One item remains.', action: 'Assess the target.' };
+  const { get, requests } = setupCoaching(() => respond({ evidence_revision: revision, mastery_report: [],
+    coaching_recommendations: [activity] }), {
+    startSession: () => respond({session_id: 'session-1', questions: [
+      { question_id: 'normal', question: 'Normal item', concept_id: 'ordered', options: { A: 'First choice' } },
+      { question_id: 'target-item', question: 'Target item', concept_id: 'target', options: { B: 'Second choice' } },
+    ]}),
+    submitAnswer: () => respond({ correct: true, correct_option: 'B', explanation: 'Good.', evidence_revision: ++revision }),
+  });
+  await new Promise(setImmediate);
+  await get('cn-start-btn').listeners.click();
+  get('cn-answer-options').children[0].children[0].listeners.change();
+  await get('cn-view-progress').listeners.click();
+  get('cn-coaching-list').children[0].children[3].listeners.click();
+  assert.equal(get('cn-question-text').textContent, 'Target item');
+  assert.match(get('cn-question-meta').textContent, /Targeted evidence/);
+  get('cn-answer-options').children[0].children[0].listeners.change();
+  await get('cn-submit-answer-btn').listeners.click();
+  await get('cn-submit-answer-btn').listeners.click();
+  assert.equal(get('cn-question-text').textContent, 'Normal item');
+  assert.equal(get('cn-answer-options').children[0].children[0].checked, true);
+  assert.match(get('cn-question-meta').textContent, /1 of 2 answered/);
+  const posts = requests.filter(request => request.url.endsWith('/answer'));
+  assert.equal(posts.length, 1);
+  assert.equal(JSON.parse(posts[0].options.body).question_id, 'target-item');
+});
+
 function plannerResult(pathname, inputs, overrides = {}) {
   return {
     ...inputs, session_id: pathname.split('/').at(-2), evidence_revision: 0,
@@ -419,6 +449,8 @@ test('the plan preserves local planning inputs and prepares an editable prompt w
   assert.match(get('cn-plan-summary').textContent, /45 min available.*10 min planned.*35 min unallocated/);
   get('cn-plan-activities').children[0].children.at(-1).listeners.click();
   assert.equal(get('rag-question').value, practicePrompt);
+  assert.match(get('rag-study-purpose').textContent, /TCP Congestion Control/);
+  assert.equal(get('rag-orientation').hidden, true);
   assert.equal(get('rag-subject').value, 'Computer Networks');
   assert.equal(get('rag-question').focused, true);
   assert.equal(requests.filter(request => request.url.endsWith('/api/rag/ask')).length, 0);

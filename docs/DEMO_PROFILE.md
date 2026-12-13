@@ -43,3 +43,33 @@ For a **mocked rehearsal**, use test-only stubs for both Groq and OpenRouter, an
 3. Rehearse the expected failure states. Missing banks leave the start control disabled with a resource message. A disabled AI feature reports that status. Provider failure offers an explicit retry. An invalid or expired session requires an explicit restart. Capacity exhaustion retains displayed progress. A missing model leaves the available model and learning support accessible. Cancel the replacement prompt to keep the current session.
 
 Use an administrator's deployment dashboard to review the existing public Render service before approving any public demonstration. This work did not inspect its revision or individual records. Treat that service as lacking this security checkpoint until its deployed revision is verified. Review GitHub's tracked baseline assets, provider-transmission permissions, hosted Linux performance, and Render configuration before using a public URL. [Authoritative release checklist and verification](PROJECT_STATUS.md)
+
+## Presentation and live-AI readiness
+
+### Available local scope
+
+- The accepted prototype can be rehearsed locally with AI disabled. Confirm the approved audience and displayed OULAD example, and obtain permission to show the draft CN questions or use approved rehearsal items. Capture sanitized offline evidence for fallback if a live segment is unavailable. Mock output must be labeled.
+- Build the technical handoff around the verified profile, dependency setup, model artifact roles and thresholds, and data limitations. Prepare a project report and slides with an architecture diagram, evaluation claims scoped to the examined OULAD holdout, and a demonstration script. Rehearse viva answers on model trade-offs, generalization, BKT assumptions, retrieval versus generation, and privacy. Academic, institutional and production research milestones remain separate.
+
+### Conditions for genuine AI
+
+- The configured provider order is Groq followed by OpenRouter, with local defaults `openai/gpt-oss-120b` and `openrouter/free`. Nonempty `GROQ_API_KEY` and `OPENROUTER_API_KEY` are needed for both paths. `GROQ_MODEL` and `OPENROUTER_MODEL` optionally override the defaults. Provider and model access require live verification. Configuration and index readiness flags establish neither credential validity nor provider availability.
+- The supervised profile keeps `EDUPULSE_ENABLE_AI=0`. Request bounds, two concurrent generation slots, 12 starts per rolling minute and a 12-second deadline per provider apply to the enabled application routes. Use a separate, temporary, loopback-only acceptance process with enrolment exposure off. Keep the default supervised process unchanged.
+- Obtain explicit permission for the exact indexed passages to be transmitted and the chosen providers and routing. Local possession, an existing index, and the syllabus listing provide evidence of coverage. Permission for provider transmission, excerpt redistribution and derived embedding distribution remains unconfirmed. Scope the run to approved sources and synthetic prompts. Keep student or session identifiers, grades, mastery evidence and private diagnostic items out of provider prompts and review records.
+
+### Suggested private presentation smoke run
+
+After authorization, budget **five application requests and at most ten provider attempts**, including backup. Stop if a request uses an unapproved source, transmits private information, or exposes unexpected provider output. The existing eight-prompt, 16-attempt protocol remains the broader practice acceptance route. [Full proposed practice protocol](PROJECT_CONTEXT.md#textbook-grounded-concept-practice)
+
+| Case | Evidence to record |
+|---|---|
+| One source-supported CN textbook explanation or comparison | Check retrieved source scope and one-based PDF page indices. Have a reviewer assess each substantive claim against the pages. |
+| One evidence gap | Confirm appropriate abstention or principled partial coverage. Prefer a case where retrieval can detect the gap before external generation. |
+| One generated practice question and one guided exercise | After answering, verify the key, distractors, explanation, exact supporting quote and syllabus fit. Verify the hint, revision and reveal steps keep diagnostic evidence unchanged and require no additional provider request. |
+| One controlled genuine backup response | Use an approved test failure at the primary boundary. Verify actual OpenRouter routing, answer quality and evidence. Preserve the normal rate guard. |
+
+The existing index supports CN definitions, comparisons and mechanism explanations, selected automata and computability topics, introductory Information Retrieval within the first-edition excerpt, and official scheme and syllabus lookup. Scheme and syllabus pages can establish course scope or credits. Substantive claims require textbook evidence. Advanced IR coverage and some comparisons remain partial. No usable evidence or a recognized missing comparison side can stop generation. When the provider chain fails, Textbook AI may show retrieved evidence alone. Practice requires valid generated content and does not turn retrieved passages into a question. Filename and PDF index matching establish citation metadata and leave claim-level validation to a reviewer. Keep sanitized acceptance records private and restore the AI-disabled profile when finished.
+
+### Public preview release gate
+
+An aggregate-only hosted preview is a separate approval and verification task. Audit the actual release package and existing hosted revision through the authorized administrator. Review tracked OULAD-derived learner rows and textbook-derived index assets before publishing or packaging. Keep public enrolment access and generation disabled, omit private CN banks and credentials, and verify allowed routes and static files on the approved revision. Research and institutional deployment still require separate privacy, access, data retention, validation, and operational decisions.

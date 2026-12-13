@@ -99,3 +99,22 @@ The owner accepted Phase 4 for checkpoint preservation on 11 December 2026. The 
 | Future reassessment | Faculty-verified post-learning reassessment requires a research protocol. Keep repeated items and unverified AI practice outside any new diagnostic BKT evidence. |
 
 Genuine AI acceptance, academic source permissions, faculty verification, empirical model and Knowledge Tracing research, the educational pilot, and institutional readiness remain separate workstreams.
+
+## Phase 5 dispositions
+
+| Scope | Classification and action |
+|---|---|
+| Diagnostic policy | Functional inconsistency confirmed. A prerequisite gap previously blocked gathering new dependent evidence in the plan while coaching could recommend it. Assess unused in-session items independently. Keep prerequisite gates on instruction, study and reinforcement. Keep cross-module evidence session-scoped. |
+| Targeted activity | Confirmed lack of targeting. Launch a matching unused question while preserving the ordered cursor and draft. Accepted responses remain unique. Availability and readiness stay distinct. |
+| Planner and completion | Added non-diagnostic review for exhausted concepts with limited evidence when prerequisites permit. Preserve estimated time, time-budget and prerequisite reasons, and unallocated minutes. The reported duplication was an overlap in coaching and scheduled recommendations. They are two intentional displays. Coaching suggestions now appear in a separate disclosure. |
+| Mastery | One attempt shows a provisional estimate with insufficient evidence. Zero attempts show no estimated proficiency. Completion explains the current boundary on reassessment. No new evidence model. |
+| Textbook AI | Contextual draft guidance replaces unrelated examples while editing a learning activity. Added examples from reviewed benchmark topics. The blocked answer area explains that local drafts and sources remain available. A retrieval diagram remains optional. |
+| Overview | Clarified OULAD attribution and timing assumptions. Existing prevalence and distinct enrolment denominators remain authoritative. Additional charts and precision alignment remain optional. |
+| Cohort and detail | Added a horizontal-navigation cue and clarified release-time assumptions. Existing stable search, sorting, paging and rule-cue distinction apply. Column reordering, compact card redesign, and broader typography review remain optional. |
+| Simulator | Fractional recorded click counts are rejected. Scores preserve the existing rules for valid inputs. Excluded inputs trigger a partial-evidence warning, neutral rule bands, and an explanation of the intermediate scale. |
+| Cutoff Window | Clarified cumulative click share, assumptions, recorded-grade totals, and the historical comparison without implementation names. Preserved V1 and V2 figures and numbers. A second trend chart is deferred to avoid duplicating existing evidence. |
+| Feature Catalog | Added clickable manifest counts and clarified rolling versus complete weeks and missing masks. Detailed feature-role and model diagrams remain optional. |
+| Pipeline Audit | Added majority-reference positive recall, matched-partition framing, and development exposure of RAG results. Expanded model comparison graphics and matrix heatmaps remain optional alongside exact counts and figure links. |
+| Research and deployment | Genuine provider quality, permissions, faculty verification, learner studies, reassessment, independent risk evaluation and institutional readiness require separate approvals and evidence. |
+
+The owner accepted the Phase 5 checkpoint on 13 December 2026. The focused walkthrough verified the fresh 30-minute assessment-first plan, targeted Protocol Layering submission, return to the original unanswered choice, provisional evidence states and the updated plan. The targeted item wording and private session details stay outside this register. The broader implementation checks remain separate. No earlier empirical or institutional findings were closed by the walkthrough. [Owner acceptance](PROJECT_STATUS.md#phase-5-owner-checkpoint-acceptance) · [Next-stage readiness](DEMO_PROFILE.md#presentation-and-live-ai-readiness)

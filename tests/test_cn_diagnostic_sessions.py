@@ -250,9 +250,7 @@ def test_coaching_defers_instruction_until_prerequisites_are_ready(client):
         assert submit(client, session_id, item, "B").status_code == 200
 
     steps = report(client, session_id)["coaching_recommendations"]
-    assert [(step["concept_id"], step["kind"]) for step in steps[:2]] == [
-        ("intro", "assessment"), ("single", "assessment"),
-    ]
+    assert (steps[0]["concept_id"], steps[0]["kind"]) == ("intro", "assessment")
     assert not any(step["concept_id"] == "advanced" and step["kind"] == "study" for step in steps)
     assert any(step["concept_id"] == "mixed" and step["kind"] == "assessment" for step in steps)
     combined = start_session(client, {})["session_id"]
@@ -311,6 +309,18 @@ def test_retry_token_recovers_feedback_without_counting_another_attempt(client):
     assert report(client, session)["evidence_revision"] == 1
 
 
+def test_exhausted_concept_offers_review_without_diagnostic_credit(client):
+    session = start_session(client, {"module": 1})["session_id"]
+    assert submit(client, session, "single-a", "A").status_code == 200
+    evidence = report(client, session)
+    single = next(item for item in evidence["mastery_report"] if item["concept_id"] == "single")
+    assert single["questions_attempted"] == 1 and single["remaining_questions"] == 0
+    assert next(item for item in evidence["coaching_recommendations"] if item["concept_id"] == "single")["kind"] == "review"
+    plan = study_plan(client, session).json()
+    assert next(item for item in plan["activities"] if item["concept_id"] == "single")["kind"] == "review"
+    assert report(client, session) == evidence
+
+
 def test_planner_records_activities_that_do_not_fit(client):
     session = start_session(client, {})["session_id"]
     for question in ("intro-a", "intro-b"):
@@ -318,7 +328,7 @@ def test_planner_records_activities_that_do_not_fit(client):
     plan = study_plan(client, session, {"study_date": "2028-02-29", "available_minutes": 15}).json()
     assert plan["remaining_minutes"] == 5
     statuses = {row["reason_code"] for row in plan["deferred"]}
-    assert "time_budget" in statuses and "prerequisites" in statuses
+    assert "time_budget" in statuses
 
 
 @pytest.mark.parametrize("budget", [15, 30, 45, 60])
@@ -336,11 +346,10 @@ def test_study_plan_budget_and_repeatability_with_assessed_prerequisite(client, 
     assert plan["session_id"] == session_id and plan["evidence_revision"] == 4
     assert plan["study_date"] == payload["study_date"]
     assert plan["available_minutes"] == budget
-    assert plan["allocated_minutes"] == 15
-    assert plan["remaining_minutes"] == budget - 15
-    assert [(item["concept_id"], item["kind"], item["minutes"]) for item in plan["activities"]] == [
-        ("intro", "study", 15),
-    ]
+    assert plan["allocated_minutes"] + plan["remaining_minutes"] == budget
+    assert plan["allocated_minutes"] == {15: 15, 30: 25, 45: 45, 60: 45}[budget]
+    assert (plan["activities"][0]["concept_id"], plan["activities"][0]["kind"]) == ("intro", "study")
+    assert all(item["kind"] == "assessment" and item["remaining_questions"] > 0 for item in plan["activities"][1:])
     assert "below the 70%" in plan["activities"][0]["reason"]
     assert "worked example" in plan["activities"][0]["prompt"]
     assert "self-check" in plan["activities"][0]["prompt"]
@@ -355,14 +364,14 @@ def test_plan_assessment_is_session_scoped_and_deduplicates_shared_prerequisites
     plan = study_plan(client, module_two).json()
     assert plan["available_minutes"] == 30
     assert plan["evidence_revision"] == 0
-    assert [item["concept_id"] for item in plan["activities"]] == ["intro"]
+    assert [item["concept_id"] for item in plan["activities"]] == ["advanced", "mixed"]
     step = plan["activities"][0]
     assert step["kind"] == "assessment" and step["minutes"] == 10
-    assert step["module"] == 1 and not step["in_session_scope"]
+    assert step["module"] == 2 and step["in_session_scope"]
     assert "0 attempts" in step["reason"] and "%" not in step["reason"] and "prompt" not in step
-    assert "Module 1 diagnostic" in step["action"] and "do not update this session" in step["action"]
-    assert any(item["concept_id"] == "single" and "too few items" in item["reason"] for item in plan["deferred"])
-    assert plan["remaining_minutes"] == 20
+    intro = next(item for item in plan["deferred"] if item["concept_id"] == "intro")
+    assert intro["reason_code"] == "different_session" and "do not update this session" in intro["reason"]
+    assert plan["remaining_minutes"] == 10
 
     other_session = start_session(client, {"module": 1})["session_id"]
     for question in ("intro-a", "intro-b"):
